@@ -1,11 +1,13 @@
 # ai-service/app/main.py
 import os
 import time
+import uuid
 import asyncio
 import logging
+from contextvars import ContextVar
 from datetime import datetime
 from typing import Optional, List
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Header, status
+from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Header, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
 from app.schemas import (
     SegmentationResponse,
@@ -20,12 +22,26 @@ from app.segmenter import FoodSegmentationEngine
 from app.rag_recommender import recommender
 from app.chatbot.rag_engine import chatbot_engine
 
+# Correlation ID context for end-to-end distributed log tracing
+CORRELATION_ID_HEADER = "X-Correlation-ID"
+correlation_id_ctx: ContextVar[str] = ContextVar("correlation_id", default="-")
+
+
+class _CorrelationIdLogFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.correlation_id = correlation_id_ctx.get("-")
+        return True
+
+
 # Configure structured logging for AI Service
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] [NutriLens-AI] %(message)s",
+    format="%(asctime)s [%(levelname)s] [NutriLens-AI] [cid=%(correlation_id)s] %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S"
 )
+for _handler in logging.getLogger().handlers:
+    _handler.addFilter(_CorrelationIdLogFilter())
+
 # Prevent verbose HTTP client logs from printing raw request URLs / query parameters
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
@@ -34,8 +50,21 @@ logger = logging.getLogger("nutrilens-ai")
 app = FastAPI(
     title="AR NutriLens - Food Segmentation Microservice",
     description="Instance segmentation pipeline with in-depth image diagnostics, auto-orientation & debug capture exports",
-    version="1.1.0"
+    version="1.2.0"
 )
+
+
+@app.middleware("http")
+async def correlation_id_middleware(request: Request, call_next):
+    incoming_cid = request.headers.get(CORRELATION_ID_HEADER)
+    cid = incoming_cid.strip()[:64] if incoming_cid and incoming_cid.strip() else uuid.uuid4().hex[:16]
+    token = correlation_id_ctx.set(cid)
+    try:
+        response = await call_next(request)
+        response.headers[CORRELATION_ID_HEADER] = cid
+        return response
+    finally:
+        correlation_id_ctx.reset(token)
 
 default_weights = "weights/yolov8_vietfood_seg.pt" if os.path.exists("weights/yolov8_vietfood_seg.pt") else "yolov8n-seg.pt"
 weights_path = os.getenv("MODEL_WEIGHTS_PATH", default_weights)
@@ -425,7 +454,7 @@ async def suggest_meal_rag(request: RAGRecommendationRequest):
         f"| Remaining Kcal: {request.userContext.remainingKcalToday:.0f} "
         f"| Candidates: {len(request.candidateFoods)}"
     )
-    result = recommender.recommend_next_meal(request)
+    result = await asyncio.to_thread(recommender.recommend_next_meal, request)
     logger.info(
         f"🎯 RAG recommendation completed [{result.modelSource}]: "
         f"{len(result.recommendedDishes)} dishes selected | Top: {result.recommendedDishes[0].displayName if result.recommendedDishes else 'None'}"
@@ -473,7 +502,12 @@ async def chat_with_bot_stream(
     username = _require_authenticated_user(x_user_username)
     try:
         if request.conversationId:
-            chatbot_engine.assert_conversation_access(request.conversationId, username, x_user_role)
+            await asyncio.to_thread(
+                chatbot_engine.assert_conversation_access,
+                request.conversationId,
+                username,
+                x_user_role
+            )
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
     return StreamingResponse(
@@ -502,11 +536,12 @@ async def get_chat_history(
 ):
     username = _require_authenticated_user(x_user_username)
     try:
-        meta = chatbot_engine.get_conversation_metadata(
+        meta = await asyncio.to_thread(
+            chatbot_engine.get_conversation_metadata,
             conversationId,
-            username=username,
-            user_role=x_user_role,
-            limit=limit
+            username,
+            x_user_role,
+            limit
         )
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
@@ -540,7 +575,12 @@ async def clear_chat_history(
 ):
     username = _require_authenticated_user(x_user_username)
     try:
-        chatbot_engine.clear_conversation_history(conversationId, username=username, user_role=x_user_role)
+        await asyncio.to_thread(
+            chatbot_engine.clear_conversation_history,
+            conversationId,
+            username,
+            x_user_role
+        )
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
     return {"status": "SUCCESS", "message": f"Cleared memory for conversation {conversationId}"}

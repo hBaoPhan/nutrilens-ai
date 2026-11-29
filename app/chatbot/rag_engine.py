@@ -252,20 +252,38 @@ class ChatbotRAGEngine:
         self._last_active_model: Optional[str] = None
         self._catalog_cache: List[Dict[str, Any]] = []
         self._catalog_cache_expires_at: float = 0.0
+        self._catalog_cache_version: Optional[str] = None
         if self.api_key:
             masked = self.api_key[:6] + "..." + self.api_key[-4:] if len(self.api_key) > 10 else "***"
             logger.info(f"✨ Gemini API Key active ({masked}) for RAG Chatbot")
         else:
             logger.info("ℹ️ No GEMINI_API_KEY set; using Clinical Knowledge Synthesizer fallback")
 
+    def _read_shared_catalog_version(self) -> Optional[str]:
+        if self.redis_client is None:
+            return None
+        try:
+            return self.redis_client.get("nutrilens:catalog:version")
+        except Exception:
+            return None
+
+    def invalidate_food_catalog_cache(self):
+        self._catalog_cache = []
+        self._catalog_cache_expires_at = 0.0
+        self._catalog_cache_version = None
+
     async def fetch_db_food_catalog(self) -> List[Dict[str, Any]]:
         """
-        Fetches active canonical foods from nutrition-service MySQL DB (cached 5 min),
+        Fetches active canonical foods from nutrition-service MySQL DB (cached 5 min,
+        auto-invalidated immediately via Redis version bumped on Kafka FoodCatalogChangedEvent),
         falling back cleanly to the 30 canonical foods in knowledge_corpus.py when offline.
         """
         now = time.monotonic()
-        if self._catalog_cache and now < self._catalog_cache_expires_at:
+        shared_version = await asyncio.to_thread(self._read_shared_catalog_version)
+        version_changed = shared_version is not None and shared_version != self._catalog_cache_version
+        if self._catalog_cache and now < self._catalog_cache_expires_at and not version_changed:
             return self._catalog_cache
+        self._catalog_cache_version = shared_version
 
         nutrition_hosts = [NUTRITION_SERVICE_URL, "http://localhost:8082", "http://127.0.0.1:8082"]
         internal_headers = {"X-Internal-Token": INTERNAL_SERVICE_SECRET} if INTERNAL_SERVICE_SECRET else {}
@@ -951,7 +969,7 @@ class ChatbotRAGEngine:
     ) -> ChatResponse:
         """Processes user message and generates grounded response."""
         cid = conversation_id or str(uuid.uuid4())
-        self.assert_conversation_access(cid, username, user_role)
+        await asyncio.to_thread(self.assert_conversation_access, cid, username, user_role)
         normalized_format = "plain" if (response_format or "").lower() == "plain" else "markdown"
         logger.info(f"💬 Chatbot request for '{username}' (conv: {cid[:8]}..., fmt: {normalized_format}): '{query}'")
 
@@ -990,8 +1008,10 @@ class ChatbotRAGEngine:
                             break
 
         # 3. Get history, compress older turns into rolling summary, and enforce token budget
-        full_history = self.get_conversation_history(cid, username=username, user_role=user_role)
-        stored_summary = self.get_conversation_summary(cid)
+        full_history = await asyncio.to_thread(
+            self.get_conversation_history, cid, username, user_role
+        )
+        stored_summary = await asyncio.to_thread(self.get_conversation_summary, cid)
         overflow_msgs, llm_history_window = self._build_llm_history_window(full_history)
         effective_summary = (
             self._compress_messages_into_summary(stored_summary, overflow_msgs)
@@ -1019,9 +1039,12 @@ class ChatbotRAGEngine:
             reply = self._synthesize_clinical_fallback(query, user_ctx, chunks, response_format=normalized_format)
             model_source = "CLINICAL_KNOWLEDGE_SYNTHESIZER"
 
-        # 4. Save to conversation memory
-        self.append_message_to_history(cid, "user", query, owner_username=username)
-        self.append_message_to_history(cid, "assistant", reply, owner_username=username)
+        # 4. Save to conversation memory (offloaded to thread to keep event loop non-blocking)
+        def _persist_turn():
+            self.append_message_to_history(cid, "user", query, owner_username=username)
+            self.append_message_to_history(cid, "assistant", reply, owner_username=username)
+
+        await asyncio.to_thread(_persist_turn)
 
         return ChatResponse(
             reply=reply,
