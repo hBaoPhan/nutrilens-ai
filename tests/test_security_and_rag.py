@@ -309,3 +309,68 @@ async def test_fetch_personal_context_filters_strictly_to_today_vn(monkeypatch):
     assert ctx["todayConsumedKcal"] == pytest.approx(0.0)
     assert ctx["remainingKcalToday"] == pytest.approx(2100.0)
     assert ctx["todayMeals"] == []
+
+
+@pytest.mark.anyio
+async def test_chatbot_db_only_catalog_sync_and_allergy_exclusion(monkeypatch):
+    engine = ChatbotRAGEngine()
+    calls = {"n": 0}
+
+    class MockNutritionClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url, params=None, headers=None):
+            if "/api/v1/nutrition/internal/foods" in url:
+                calls["n"] += 1
+                return Response(200, json=[
+                    {"foodCode": "CHICKEN_BREAST", "displayName": "Ức Gà Áp Chảo", "category": "Dinner", "servingWeightG": 150, "kcalPer100g": 165, "proteinPer100g": 31},
+                    {"foodCode": "SHRIMP_BOILED", "displayName": "Tôm Luộc Bóc Vỏ", "category": "Dinner", "servingWeightG": 100, "kcalPer100g": 99, "proteinPer100g": 24},
+                    {"foodCode": "SUA_CHUA", "displayName": "Sữa Chua Tự Nhiên", "category": "Breakfast", "servingWeightG": 100, "kcalPer100g": 61, "proteinPer100g": 3.5},
+                    {"foodCode": "BROCCOLI", "displayName": "Bông Cải Xanh Hấp", "category": "Dinner", "servingWeightG": 150, "kcalPer100g": 34, "proteinPer100g": 2.8},
+                ])
+            return Response(404)
+
+    monkeypatch.setattr("app.chatbot.rag_engine.httpx.AsyncClient", MockNutritionClient)
+
+    catalog = await engine.fetch_db_food_catalog()
+    assert len(catalog) == 4
+    assert calls["n"] == 1
+
+    # Second call hits 5-minute TTL cache
+    catalog_cached = await engine.fetch_db_food_catalog()
+    assert len(catalog_cached) == 4
+    assert calls["n"] == 1
+
+    # Build system prompt for user allergic to SEAFOOD and DAIRY -> SHRIMP_BOILED & SUA_CHUA must be excluded from allowed list
+    prompt = engine._build_system_prompt(
+        {
+            "username": "admin",
+            "todayDate": "2026-11-29",
+            "fitnessGoal": "LOSE_WEIGHT",
+            "weightKg": 65.0,
+            "heightCm": 170.0,
+            "dailyCalorieGoal": 1800,
+            "todayConsumedKcal": 0.0,
+            "remainingKcalToday": 1800.0,
+            "todayWaterMl": 0,
+            "dailyWaterGoalMl": 2300,
+            "healthConditions": [],
+            "allergies": ["SEAFOOD", "DAIRY"],
+            "todayMeals": [],
+        },
+        [],
+        db_food_catalog=catalog,
+    )
+    assert "KHÓA CỨNG ĐỀ XUẤT TRONG DB" in prompt
+    assert "- Ức Gà Áp Chảo (150g | ~248 kcal" in prompt
+    assert "- Bông Cải Xanh Hấp (150g | ~51 kcal" in prompt
+    assert "- Tôm Luộc Bóc Vỏ (" not in prompt
+    assert "- Sữa Chua Tự Nhiên (" not in prompt
+    assert "Đã loại bỏ khỏi danh sách gợi ý do dị ứng của người dùng" in prompt
