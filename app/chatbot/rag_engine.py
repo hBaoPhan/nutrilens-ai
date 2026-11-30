@@ -553,6 +553,118 @@ class ChatbotRAGEngine:
     def _redis_key(self, conversation_id: str) -> str:
         return f"nutrilens:chat:{conversation_id}"
 
+    def _hydrate_conversation_from_db(self, conversation_id: str) -> Optional[Dict[str, Any]]:
+        """Read-through L2 fallback: loads persisted conversation from meal-service MySQL DB."""
+        if not INTERNAL_SERVICE_SECRET or not conversation_id:
+            return None
+        headers = {"X-Internal-Token": INTERNAL_SERVICE_SECRET}
+        meal_hosts = [MEAL_SERVICE_URL, "http://localhost:8083", "http://127.0.0.1:8083"]
+        try:
+            with httpx.Client(timeout=1.5) as client:
+                for mh in meal_hosts:
+                    try:
+                        resp = client.get(
+                            f"{mh}/api/v1/chatbot/internal/conversations/{conversation_id}",
+                            params={"limit": _MAX_STORED_MESSAGES},
+                            headers=headers,
+                        )
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            owner = data.get("owner")
+                            raw_msgs = data.get("messages") or []
+                            if not owner and not raw_msgs:
+                                return None
+                            record = {
+                                "owner": owner,
+                                "summary": data.get("summary") or "",
+                                "messages": [
+                                    {
+                                        "role": m.get("role", "user"),
+                                        "content": m.get("content", ""),
+                                        "timestamp": m.get("timestamp", "")
+                                    }
+                                    for m in raw_msgs
+                                ]
+                            }
+                            self._save_conversation_record(conversation_id, record)
+                            logger.info(
+                                f"🗄️ Hydrated conversation {conversation_id[:8]}... from MySQL ({len(raw_msgs)} msgs)"
+                            )
+                            return record
+                    except Exception:
+                        continue
+        except Exception as ex:
+            logger.debug(f"MySQL chat hydration skipped for {conversation_id}: {ex}")
+        return None
+
+    async def _persist_turn_to_db(
+        self,
+        conversation_id: str,
+        username: str,
+        user_message: str,
+        assistant_message: str,
+        model_source: str,
+        summary: str = ""
+    ):
+        """Write-through persistence: stores every chat turn durably in nutrilens_meal_db."""
+        if not INTERNAL_SERVICE_SECRET or not conversation_id or not username:
+            return
+        headers = {"X-Internal-Token": INTERNAL_SERVICE_SECRET}
+        payload = {
+            "conversationId": conversation_id,
+            "username": username,
+            "userMessage": user_message,
+            "assistantMessage": assistant_message,
+            "modelSource": (model_source or "")[:100],
+            "summary": summary or ""
+        }
+        meal_hosts = [MEAL_SERVICE_URL, "http://localhost:8083", "http://127.0.0.1:8083"]
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            for mh in meal_hosts:
+                try:
+                    resp = await client.post(
+                        f"{mh}/api/v1/chatbot/internal/turns",
+                        json=payload,
+                        headers=headers,
+                    )
+                    if resp.status_code in (200, 201):
+                        logger.debug(f"🗄️ Persisted chat turn to MySQL for conv={conversation_id[:8]}...")
+                        return
+                except Exception:
+                    continue
+        logger.warning(f"⚠️ Could not persist chat turn to MySQL for conv={conversation_id[:8]}... (retained in Redis)")
+
+    def _delete_conversation_from_db(
+        self,
+        conversation_id: str,
+        username: Optional[str] = None,
+        user_role: Optional[str] = None
+    ):
+        if not INTERNAL_SERVICE_SECRET or not conversation_id:
+            return
+        headers = {"X-Internal-Token": INTERNAL_SERVICE_SECRET}
+        params: Dict[str, str] = {}
+        if username:
+            params["username"] = username
+        if user_role:
+            params["role"] = user_role
+        meal_hosts = [MEAL_SERVICE_URL, "http://localhost:8083", "http://127.0.0.1:8083"]
+        try:
+            with httpx.Client(timeout=1.5) as client:
+                for mh in meal_hosts:
+                    try:
+                        resp = client.delete(
+                            f"{mh}/api/v1/chatbot/internal/conversations/{conversation_id}",
+                            params=params,
+                            headers=headers,
+                        )
+                        if resp.status_code in (200, 204):
+                            return
+                    except Exception:
+                        continue
+        except Exception as ex:
+            logger.warning(f"⚠️ Could not delete chat history in MySQL for {conversation_id}: {ex}")
+
     def _load_conversation_record(self, conversation_id: str) -> Optional[Dict[str, Any]]:
         if self.redis_client is not None:
             try:
@@ -564,7 +676,8 @@ class ChatbotRAGEngine:
         record = _CONVERSATION_MEMORY.get(conversation_id)
         if record is not None:
             _CONVERSATION_MEMORY.move_to_end(conversation_id)
-        return record
+            return record
+        return self._hydrate_conversation_from_db(conversation_id)
 
     def _save_conversation_record(self, conversation_id: str, record: Dict[str, Any]):
         if self.redis_client is not None:
@@ -726,10 +839,11 @@ class ChatbotRAGEngine:
         username: Optional[str] = None,
         user_role: Optional[str] = None
     ):
-        """Resets memory for a specific conversation ID."""
+        """Resets memory for a specific conversation ID in both Redis L1 cache and MySQL L2 DB."""
         if username is not None:
             self.assert_conversation_access(conversation_id, username, user_role)
         self._delete_conversation_record(conversation_id)
+        self._delete_conversation_from_db(conversation_id, username=username, user_role=user_role)
 
     def _build_system_prompt(
         self,
@@ -1039,12 +1153,21 @@ class ChatbotRAGEngine:
             reply = self._synthesize_clinical_fallback(query, user_ctx, chunks, response_format=normalized_format)
             model_source = "CLINICAL_KNOWLEDGE_SYNTHESIZER"
 
-        # 4. Save to conversation memory (offloaded to thread to keep event loop non-blocking)
-        def _persist_turn():
+        # 4. Save to conversation memory (L1 Redis hot cache + L2 MySQL permanent DB)
+        def _persist_l1_cache() -> str:
             self.append_message_to_history(cid, "user", query, owner_username=username)
             self.append_message_to_history(cid, "assistant", reply, owner_username=username)
+            return self.get_conversation_summary(cid)
 
-        await asyncio.to_thread(_persist_turn)
+        latest_summary = await asyncio.to_thread(_persist_l1_cache)
+        await self._persist_turn_to_db(
+            conversation_id=cid,
+            username=username,
+            user_message=query,
+            assistant_message=reply,
+            model_source=model_source,
+            summary=latest_summary
+        )
 
         return ChatResponse(
             reply=reply,
