@@ -448,16 +448,30 @@ async def segment_food(
     summary="AI RAG Meal Recommendation Engine"
 )
 async def suggest_meal_rag(request: RAGRecommendationRequest):
+    started = time.perf_counter()
+    ctx = request.userContext
     logger.info(
-        f"🤖 Incoming RAG recommendation request for user '{request.userContext.username}' "
-        f"| Goal: {request.userContext.fitnessGoal} | Next Meal: {request.userContext.targetMealType} "
-        f"| Remaining Kcal: {request.userContext.remainingKcalToday:.0f} "
-        f"| Candidates: {len(request.candidateFoods)}"
+        "[RAG-RECOMMENDER][IN] user='%s' | goal=%s | meal=%s | remainingKcal=%.0f | candidates=%d | allergies=%s | health=%s",
+        ctx.username,
+        ctx.fitnessGoal,
+        ctx.targetMealType,
+        ctx.remainingKcalToday,
+        len(request.candidateFoods),
+        ctx.allergies,
+        ctx.healthConditions,
     )
     result = await asyncio.to_thread(recommender.recommend_next_meal, request)
+    elapsed_ms = int((time.perf_counter() - started) * 1000)
+    top_dish = result.recommendedDishes[0].displayName if result.recommendedDishes else "None"
+    top_code = result.recommendedDishes[0].foodCode if result.recommendedDishes else "NONE"
     logger.info(
-        f"🎯 RAG recommendation completed [{result.modelSource}]: "
-        f"{len(result.recommendedDishes)} dishes selected | Top: {result.recommendedDishes[0].displayName if result.recommendedDishes else 'None'}"
+        "[RAG-RECOMMENDER][OUT] user='%s' | source=%s | topDish='%s' (%s) | totalDishes=%d | elapsed=%dms",
+        ctx.username,
+        result.modelSource,
+        top_dish,
+        top_code,
+        len(result.recommendedDishes),
+        elapsed_ms,
     )
     return result
 

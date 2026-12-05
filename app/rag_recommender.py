@@ -229,12 +229,25 @@ class NutriLensRAGRecommender:
         if recommended_dishes:
             gemini_rationale = self._call_gemini_rag(user_ctx, recommended_dishes)
 
+        top_name = recommended_dishes[0].displayName if recommended_dishes else "None"
         if gemini_rationale:
             model_source = "AI_RAG_GEMINI"
             final_rationale = gemini_rationale
+            logger.info(
+                "[RAG-RECOMMENDER][GEMINI-USED] user='%s' | source=%s | topDish='%s'",
+                user_ctx.username,
+                model_source,
+                top_name,
+            )
         else:
             model_source = "AI_RAG_CLINICAL_SYNTHESIZER"
             final_rationale = self._synthesize_clinical_rationale(user_ctx, recommended_dishes)
+            logger.info(
+                "[RAG-RECOMMENDER][SYNTHESIZER-FALLBACK] user='%s' | source=%s | topDish='%s'",
+                user_ctx.username,
+                model_source,
+                top_name,
+            )
 
         return RAGRecommendationResponse(
             status="SUCCESS",
