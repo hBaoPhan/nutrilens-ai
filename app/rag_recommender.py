@@ -229,25 +229,12 @@ class NutriLensRAGRecommender:
         if recommended_dishes:
             gemini_rationale = self._call_gemini_rag(user_ctx, recommended_dishes)
 
-        top_name = recommended_dishes[0].displayName if recommended_dishes else "None"
         if gemini_rationale:
             model_source = "AI_RAG_GEMINI"
             final_rationale = gemini_rationale
-            logger.info(
-                "[RAG-RECOMMENDER][GEMINI-USED] user='%s' | source=%s | topDish='%s'",
-                user_ctx.username,
-                model_source,
-                top_name,
-            )
         else:
             model_source = "AI_RAG_CLINICAL_SYNTHESIZER"
             final_rationale = self._synthesize_clinical_rationale(user_ctx, recommended_dishes)
-            logger.info(
-                "[RAG-RECOMMENDER][SYNTHESIZER-FALLBACK] user='%s' | source=%s | topDish='%s'",
-                user_ctx.username,
-                model_source,
-                top_name,
-            )
 
         return RAGRecommendationResponse(
             status="SUCCESS",
@@ -334,7 +321,7 @@ class NutriLensRAGRecommender:
             self._load_env_if_needed()
             api_key = self.gemini_api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
             if not api_key:
-                logger.info("[GEMINI RAG] No GEMINI_API_KEY found. Falling back to local clinical rule synthesizer.")
+                logger.debug("[GEMINI RAG] No GEMINI_API_KEY found. Falling back to local clinical rule synthesizer.")
                 return None
 
             dish_summaries = [
@@ -379,7 +366,7 @@ class NutriLensRAGRecommender:
                 }
             }
 
-            logger.info(
+            logger.debug(
                 "[GEMINI RAG] Sending request for meal=%s, goal=%s, dishes=%d, health=%d, allergies=%d",
                 ctx.targetMealType,
                 ctx.fitnessGoal,
@@ -398,7 +385,7 @@ class NutriLensRAGRecommender:
             for model in models_to_try:
                 try:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                    logger.info(f"[GEMINI RAG] Calling model '{model}'...")
+                    logger.debug(f"[GEMINI RAG] Calling model '{model}'...")
 
                     req = urllib.request.Request(
                         url,
@@ -423,21 +410,21 @@ class NutriLensRAGRecommender:
                                     if isinstance(p, dict) and not p.get("thought") and "text" in p
                                 ).strip()
                                 if text:
-                                    logger.info(f"✨ Gemini RAG generation successful with model '{model}': {text[:60]}...")
+                                    logger.debug(f"✨ Gemini RAG generation successful with model '{model}'")
                                     return text
                                 else:
-                                    logger.warning(f"[GEMINI RAG] Model '{model}' returned empty visible text; trying fallback.")
+                                    logger.debug(f"[GEMINI RAG] Model '{model}' returned empty visible text; trying fallback.")
                 except urllib.error.HTTPError as he:
                     err_body = he.read().decode("utf-8", errors="replace") if hasattr(he, "read") else ""
-                    logger.warning(f"[GEMINI RAG] Model '{model}' HTTP Error {he.code}: {err_body[:140]}")
+                    logger.debug(f"[GEMINI RAG] Model '{model}' HTTP Error {he.code}: {err_body[:140]}")
                     if he.code in (401, 403):
                         return None
                     continue
                 except Exception as ex:
-                    logger.warning(f"[GEMINI RAG] Model '{model}' Exception: {type(ex).__name__}: {ex}")
+                    logger.debug(f"[GEMINI RAG] Model '{model}' Exception: {type(ex).__name__}: {ex}")
                     continue
 
-            logger.info("[GEMINI RAG] All candidate models failed or unavailable. Falling back to local clinical rule synthesizer.")
+            logger.debug("[GEMINI RAG] All candidate models failed or unavailable. Falling back to local clinical rule synthesizer.")
             return None
         except Exception as e:
             logger.warning(f"Gemini API request failed or timed out: {e}")

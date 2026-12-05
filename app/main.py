@@ -448,30 +448,14 @@ async def segment_food(
     summary="AI RAG Meal Recommendation Engine"
 )
 async def suggest_meal_rag(request: RAGRecommendationRequest):
-    started = time.perf_counter()
-    ctx = request.userContext
-    logger.info(
-        "[RAG-RECOMMENDER][IN] user='%s' | goal=%s | meal=%s | remainingKcal=%.0f | candidates=%d | allergies=%s | health=%s",
-        ctx.username,
-        ctx.fitnessGoal,
-        ctx.targetMealType,
-        ctx.remainingKcalToday,
-        len(request.candidateFoods),
-        ctx.allergies,
-        ctx.healthConditions,
-    )
     result = await asyncio.to_thread(recommender.recommend_next_meal, request)
-    elapsed_ms = int((time.perf_counter() - started) * 1000)
     top_dish = result.recommendedDishes[0].displayName if result.recommendedDishes else "None"
-    top_code = result.recommendedDishes[0].foodCode if result.recommendedDishes else "NONE"
+    advice_one_line = " ".join((result.aiReasoningSummary or "").split())
     logger.info(
-        "[RAG-RECOMMENDER][OUT] user='%s' | source=%s | topDish='%s' (%s) | totalDishes=%d | elapsed=%dms",
-        ctx.username,
+        "[RAG-RECOMMENDER][%s] Món: %s | Lời khuyên: %s",
         result.modelSource,
         top_dish,
-        top_code,
-        len(result.recommendedDishes),
-        elapsed_ms,
+        advice_one_line,
     )
     return result
 
