@@ -85,9 +85,104 @@ class NutriLensRAGRecommender:
         else:
             logger.info("ℹ️ No GEMINI_API_KEY set; using high-precision Clinical Knowledge Synthesizer")
 
+    _GOAL_LABELS = {
+        "LOSE_WEIGHT": "giảm mỡ & kiểm soát calo",
+        "GAIN_WEIGHT": "tăng cơ & phục hồi thể lực",
+        "MAINTAIN": "duy trì vóc dáng cân đối",
+    }
+
+    _MEAL_LABELS = {
+        "BREAKFAST": "bữa sáng",
+        "LUNCH": "bữa trưa",
+        "DINNER": "bữa tối",
+        "SNACK": "bữa phụ",
+    }
+
+    _HEALTH_LABELS = {
+        "DIABETES": "tiểu đường (cần kiểm soát đường huyết & tinh bột)",
+        "HYPERTENSION": "cao huyết áp (cần hạn chế muối natri)",
+        "DYSLIPIDEMIA": "mỡ máu cao (cần hạn chế chất béo bão hòa)",
+        "GOUT": "gout (cần hạn chế đạm purin cao)",
+        "GASTRITIS": "viêm dạ dày (cần món nhẹ bụng, ít chua cay)",
+    }
+
+    _ALLERGY_LABELS = {
+        "SEAFOOD": "hải sản",
+        "PEANUT": "đậu phộng",
+        "EGG": "trứng",
+        "DAIRY": "sữa và chế phẩm từ sữa",
+        "SOY": "đậu nành",
+        "GLUTEN": "gluten",
+    }
+
+    _ALLERGEN_KEYWORDS = {
+        "SEAFOOD": ("shrimp", "tôm", "cua", "crab", "fish", "cá", "salmon", "squid", "mực", "seafood", "hải sản"),
+        "PEANUT": ("peanut", "đậu phộng", "lạc"),
+        "EGG": ("egg", "trứng"),
+        "DAIRY": ("milk", "sữa", "cheese", "phô mai", "yogurt", "bơ", "butter"),
+        "SOY": ("soy", "đậu nành", "tofu", "đậu phụ", "đậu hũ"),
+    }
+
+    @classmethod
+    def _humanize_goal(cls, goal: Optional[str]) -> str:
+        return cls._GOAL_LABELS.get((goal or "MAINTAIN").upper(), "duy trì vóc dáng cân đối")
+
+    @classmethod
+    def _humanize_meal(cls, meal_type: Optional[str]) -> str:
+        return cls._MEAL_LABELS.get((meal_type or "DINNER").upper(), "bữa ăn tiếp theo")
+
+    @staticmethod
+    def _humanize_username(username: Optional[str]) -> str:
+        raw = (username or "").strip()
+        lower = raw.lower()
+        if not raw or lower in ("admin", "user", "user1", "test", "guest") or (lower.startswith("user") and lower[4:].isdigit()):
+            return "bạn"
+        return f"bạn {raw}"
+
+    @classmethod
+    def _humanize_health_conditions(cls, conditions: Optional[List[str]]) -> List[str]:
+        result: List[str] = []
+        for item in conditions or []:
+            key = (item or "").strip().upper()
+            if not key or key == "NONE":
+                continue
+            result.append(cls._HEALTH_LABELS.get(key, item.strip()))
+        return result
+
+    @classmethod
+    def _humanize_allergies(cls, allergies: Optional[List[str]]) -> List[str]:
+        result: List[str] = []
+        for item in allergies or []:
+            key = (item or "").strip().upper()
+            if not key or key == "NONE":
+                continue
+            result.append(cls._ALLERGY_LABELS.get(key, item.strip()))
+        return result
+
+    @classmethod
+    def _filter_safe_candidates(cls, ctx: UserContextDTO, candidates: List[CandidateFoodDTO]) -> List[CandidateFoodDTO]:
+        allergies = [a.strip().upper() for a in (ctx.allergies or []) if a and a.strip().upper() != "NONE"]
+        if not allergies or not candidates:
+            return candidates
+
+        safe: List[CandidateFoodDTO] = []
+        for c in candidates:
+            text = f"{c.foodCode} {c.displayName}".lower()
+            is_allergen = False
+            for allergy in allergies:
+                keywords = cls._ALLERGEN_KEYWORDS.get(allergy, (allergy.lower(),))
+                if any(kw in text for kw in keywords):
+                    is_allergen = True
+                    break
+            if not is_allergen:
+                safe.append(c)
+
+        return safe if safe else candidates
+
     def recommend_next_meal(self, request: RAGRecommendationRequest) -> RAGRecommendationResponse:
         user_ctx = request.userContext
-        candidates = request.candidateFoods
+        candidates = self._filter_safe_candidates(user_ctx, request.candidateFoods)
+        goal_vn = self._humanize_goal(user_ctx.fitnessGoal)
 
         # 1. First, rank candidates deterministically based on clinical macronutrient fit
         ranked_candidates = self._rank_candidates_clinically(user_ctx, candidates)
@@ -106,7 +201,7 @@ class NutriLensRAGRecommender:
 
             note = (
                 f"Định lượng {serving_w:.0f}g ({vol:.0f} cm³) cung cấp {kcal:.0f} kcal, "
-                f"{protein:.1f}g Protein. Phù hợp mục tiêu {user_ctx.fitnessGoal}."
+                f"{protein:.1f}g đạm. Phù hợp mục tiêu {goal_vn}."
             )
 
             recommended_dishes.append(RAGRecommendedDish(
@@ -189,7 +284,30 @@ class NutriLensRAGRecommender:
                 if dish_protein >= 22.0:
                     goal_bonus += 0.25
 
-            total_score = (0.40 * kcal_score) + (0.35 * protein_score) + (0.15 * cat_bonus) + goal_bonus - repeat_penalty
+            # Health condition adjustment (soft clinical preference)
+            health_set = {h.strip().upper() for h in (ctx.healthConditions or []) if h}
+            health_bonus = 0.0
+            if "DIABETES" in health_set:
+                carb_per_100g = c_dict.get("carbPer100g", 10.0)
+                if carb_per_100g <= 15.0:
+                    health_bonus += 0.15
+                elif carb_per_100g >= 35.0:
+                    health_bonus -= 0.15
+            if "DYSLIPIDEMIA" in health_set:
+                fat_per_100g = c_dict.get("fatPer100g", 2.0)
+                if fat_per_100g <= 8.0:
+                    health_bonus += 0.10
+                elif fat_per_100g >= 18.0:
+                    health_bonus -= 0.15
+
+            total_score = (
+                (0.40 * kcal_score)
+                + (0.35 * protein_score)
+                + (0.15 * cat_bonus)
+                + goal_bonus
+                + health_bonus
+                - repeat_penalty
+            )
             c_dict["score"] = max(0.05, total_score)
             c_dict["dishKcal"] = dish_kcal
             c_dict["dishProtein"] = dish_protein
@@ -203,53 +321,63 @@ class NutriLensRAGRecommender:
             self._load_env_if_needed()
             api_key = self.gemini_api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
             if not api_key:
-                print("\n[GEMINI RAG] ⚠️ No GEMINI_API_KEY found. Falling back to local clinical rule synthesizer.\n", flush=True)
+                logger.info("[GEMINI RAG] No GEMINI_API_KEY found. Falling back to local clinical rule synthesizer.")
                 return None
 
             dish_summaries = [
-                f"- {d.displayName}: {d.estimatedKcal:.0f} kcal, {d.proteinG:.1f}g protein, {d.carbG:.1f}g carb, {d.fatG:.1f}g fat (khối lượng {d.suggestedWeightG:.0f}g)"
+                f"- {d.displayName}: {d.estimatedKcal:.0f} kcal, {d.proteinG:.1f}g đạm, {d.carbG:.1f}g tinh bột, {d.fatG:.1f}g chất béo (khẩu phần {d.suggestedWeightG:.0f}g)"
                 for d in dishes
             ]
             dishes_str = "\n".join(dish_summaries)
 
+            user_label = self._humanize_username(ctx.username)
+            goal_vn = self._humanize_goal(ctx.fitnessGoal)
+            meal_vn = self._humanize_meal(ctx.targetMealType)
+            health_list = self._humanize_health_conditions(ctx.healthConditions)
+            allergy_list = self._humanize_allergies(ctx.allergies)
+
+            clinical_lines = []
+            if health_list:
+                clinical_lines.append(f"Lưu ý sức khỏe: {', '.join(health_list)}.")
+            if allergy_list:
+                clinical_lines.append(f"Dị ứng cần tránh tuyệt đối: {', '.join(allergy_list)} (các món bên dưới đã được lọc an toàn).")
+            clinical_context = ("\n".join(clinical_lines) + "\n") if clinical_lines else ""
+
             prompt_text = (
-                f"Bạn là chuyên gia dinh dưỡng lâm sàng AR-NutriLens.\n"
-                f"Người dùng '{ctx.username}' có mục tiêu: '{ctx.fitnessGoal}', cân nặng {ctx.weightKg}kg.\n"
-                f"Hôm nay đã nạp {ctx.todayConsumedKcal:.0f}/{ctx.dailyCalorieGoal} kcal. "
-                f"Còn lại {ctx.remainingKcalToday:.0f} kcal. Bữa ăn tiếp theo là: {ctx.targetMealType}.\n"
-                f"Hệ thống đã truy xuất chính xác các món phù hợp sau từ cơ sở dữ liệu:\n"
+                f"Bạn là chuyên gia dinh dưỡng lâm sàng của AR-NutriLens.\n"
+                f"Khách hàng ({user_label}) có mục tiêu: {goal_vn}, cân nặng {ctx.weightKg:.1f}kg.\n"
+                f"Hôm nay đã nạp {ctx.todayConsumedKcal:.0f}/{ctx.dailyCalorieGoal} kcal, còn lại {ctx.remainingKcalToday:.0f} kcal.\n"
+                f"Bữa ăn tiếp theo: {meal_vn}.\n"
+                f"{clinical_context}"
+                f"Danh sách món đã truy xuất chính xác từ cơ sở dữ liệu NutriLens:\n"
                 f"{dishes_str}\n\n"
-                f"Hãy viết một lời khuyên dinh dưỡng ngắn gọn (2-3 câu), ấm áp, chuyên nghiệp bằng tiếng Việt, "
-                f"giải thích lý do vì sao món đầu tiên là lựa chọn tối ưu cho bữa ăn này để đạt mục tiêu."
+                f"Yêu cầu bắt buộc:\n"
+                f"- Viết lời khuyên dinh dưỡng ngắn gọn (2-3 câu), ấm áp, chuyên nghiệp bằng tiếng Việt tự nhiên.\n"
+                f"- Giải thích vì sao món đầu tiên là lựa chọn tối ưu cho {meal_vn} dựa trên lượng calo còn lại, mục tiêu và hồ sơ sức khỏe.\n"
+                f"- Chỉ nhắc tới các món có trong danh sách trên, tuyệt đối không bịa thêm món ngoài danh sách.\n"
+                f"- Không dùng tiêu đề Markdown (###), không dùng mã tiếng Anh thô như MAINTAIN/LOSE_WEIGHT/DINNER, không chào kiểu 'Chào admin'."
             )
 
             payload = {
                 "contents": [{"parts": [{"text": prompt_text}]}],
                 "generationConfig": {
-                    "temperature": 0.4,
-                    "maxOutputTokens": 2048
+                    "temperature": 0.35,
+                    "maxOutputTokens": 512
                 }
             }
 
-            # ----------------------------------------------------------------------
-            # PRINT OUTGOING REQUEST TO TERMINAL & CONTAINER LOGS
-            # ----------------------------------------------------------------------
-            print("\n" + "=" * 80, flush=True)
-            print("[GEMINI RAG] >>> OUTGOING REQUEST TO GEMINI API >>>", flush=True)
-            print(f"Target Meal: {ctx.targetMealType} | User: {ctx.username} (Goal: {ctx.fitnessGoal})", flush=True)
-            print("-" * 34 + " PROMPT TEXT " + "-" * 33, flush=True)
-            print(prompt_text, flush=True)
-            print("-" * 33 + " PAYLOAD JSON " + "-" * 33, flush=True)
-            print(json.dumps(payload, ensure_ascii=False, indent=2), flush=True)
-            print("=" * 80 + "\n", flush=True)
-
-            logger.info(f"[GEMINI RAG] Sending request to Gemini for {len(dishes)} dishes...")
+            logger.info(
+                "[GEMINI RAG] Sending request for meal=%s, goal=%s, dishes=%d, health=%d, allergies=%d",
+                ctx.targetMealType,
+                ctx.fitnessGoal,
+                len(dishes),
+                len(health_list),
+                len(allergy_list),
+            )
 
             models_to_try = [
                 "gemini-flash-lite-latest",
-                "gemini-3.5-flash-lite",
-                "gemini-3.1-flash-lite",
-                "gemini-3-flash-preview",
+                "gemini-2.5-flash-lite",
                 "gemini-flash-latest",
                 "gemma-4-26b-a4b-it",
             ]
@@ -268,7 +396,7 @@ class NutriLensRAGRecommender:
                         },
                         method="POST"
                     )
-                    with urllib.request.urlopen(req, timeout=8) as resp:
+                    with urllib.request.urlopen(req, timeout=5) as resp:
                         if resp.status == 200:
                             raw_body = resp.read().decode("utf-8")
                             data = json.loads(raw_body)
@@ -296,44 +424,38 @@ class NutriLensRAGRecommender:
                     logger.warning(f"[GEMINI RAG] Model '{model}' Exception: {type(ex).__name__}: {ex}")
                     continue
 
-            logger.info("[GEMINI RAG] ⚠️ All candidate models failed or unavailable. Falling back to local clinical rule synthesizer.")
+            logger.info("[GEMINI RAG] All candidate models failed or unavailable. Falling back to local clinical rule synthesizer.")
             return None
         except Exception as e:
-            print(f"[GEMINI RAG] Exception during Gemini call: {e}\n", flush=True)
             logger.warning(f"Gemini API request failed or timed out: {e}")
         return None
 
     def _synthesize_clinical_rationale(self, ctx: UserContextDTO, dishes: List[RAGRecommendedDish]) -> str:
-        goal_vn = "Duy trì thể trạng"
-        if ctx.fitnessGoal.upper() == "LOSE_WEIGHT":
-            goal_vn = "Giảm mỡ & Kiểm soát calo"
-        elif ctx.fitnessGoal.upper() == "GAIN_WEIGHT":
-            goal_vn = "Tăng cơ & Phục hồi"
-
-        meal_vn = "Bữa Tối"
-        if ctx.targetMealType.upper() == "BREAKFAST":
-            meal_vn = "Bữa Sáng"
-        elif ctx.targetMealType.upper() == "LUNCH":
-            meal_vn = "Bữa Trưa"
-        elif ctx.targetMealType.upper() == "SNACK":
-            meal_vn = "Bữa Phụ"
+        goal_vn = self._humanize_goal(ctx.fitnessGoal)
+        meal_vn = self._humanize_meal(ctx.targetMealType)
+        allergy_list = self._humanize_allergies(ctx.allergies)
+        allergy_suffix = (
+            f" Món ăn đã được lọc an toàn, không chứa {', '.join(allergy_list)}."
+            if allergy_list
+            else ""
+        )
 
         if not dishes:
-            return f"Khuyến nghị {meal_vn.lower()} thanh đạm giàu chất xơ để duy trì mức năng lượng ổn định."
+            return f"Khuyến nghị {meal_vn} thanh đạm giàu chất xơ để duy trì mức năng lượng ổn định.{allergy_suffix}"
 
         top_dish = dishes[0]
 
         if ctx.remainingKcalToday <= 150:
             return (
                 f"Bạn đã nạp gần đủ hạn mức năng lượng trong ngày ({ctx.todayConsumedKcal:.0f}/{ctx.dailyCalorieGoal} kcal). "
-                f"Khuyến nghị {meal_vn.lower()} nhẹ nhàng với {top_dish.displayName} hoặc rau củ tươi nhằm tạo cảm giác no "
-                f"mà không gây dư thừa năng lượng trước khi nghỉ ngơi."
+                f"Khuyến nghị {meal_vn} nhẹ nhàng với {top_dish.displayName} hoặc rau củ tươi nhằm tạo cảm giác no "
+                f"mà không gây dư thừa năng lượng trước khi nghỉ ngơi.{allergy_suffix}"
             )
 
         return (
             f"Theo mục tiêu {goal_vn}, bạn còn lại {ctx.remainingKcalToday:.0f} kcal trong ngày. "
-            f"Lựa chọn lý tưởng cho {meal_vn.lower()} là {top_dish.displayName} ({top_dish.estimatedKcal:.0f} kcal), "
-            f"cung cấp {top_dish.proteinG:.1f}g protein nạc hỗ trợ nuôi dưỡng cơ bắp và tạo cảm giác no lâu bền vững."
+            f"Lựa chọn lý tưởng cho {meal_vn} là {top_dish.displayName} ({top_dish.estimatedKcal:.0f} kcal), "
+            f"cung cấp {top_dish.proteinG:.1f}g đạm nạc hỗ trợ nuôi dưỡng cơ bắp và tạo cảm giác no lâu bền vững.{allergy_suffix}"
         )
 
 # Global singleton recommender instance

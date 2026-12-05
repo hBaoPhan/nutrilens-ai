@@ -42,6 +42,8 @@ class UserContextDTO(BaseModel):
     targetMealKcal: float = 600.0
     targetMealProteinG: float = 25.0
     alreadyEatenFoods: List[str] = []
+    healthConditions: List[str] = []
+    allergies: List[str] = []
 
 class CandidateFoodDTO(BaseModel):
     foodCode: str
