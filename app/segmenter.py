@@ -111,7 +111,8 @@ class FoodSegmentationEngine:
     def __init__(self, weights_path: Optional[str] = None):
         self.weights_path = weights_path
         self.model = None
-        self.atomic_conf_threshold = float(os.getenv("YOLO_ATOMIC_CONF_THRESHOLD", "0.30"))
+        self.atomic_conf_threshold = float(os.getenv("YOLO_ATOMIC_CONF_THRESHOLD", "0.38"))
+        self.nms_iou_threshold = float(os.getenv("YOLO_NMS_IOU", "0.55"))
         self.class_thresholds: Dict[str, float] = self._load_class_thresholds()
         self._load_model()
 
@@ -177,6 +178,42 @@ class FoodSegmentationEngine:
             print(f"[NutriLens AI] Warning: Could not initialize YOLO model: {e}")
             self.model = None
 
+    def _run_model_predict(self, img, conf: float):
+        iou = getattr(self, "nms_iou_threshold", 0.55)
+        try:
+            return self.model(img, conf=conf, iou=iou, agnostic_nms=True, verbose=False)[0]
+        except TypeError:
+            return self.model(img, conf=conf, verbose=False)[0]
+
+    @staticmethod
+    def _bbox_iou(box_a: List[float], box_b: List[float]) -> float:
+        if len(box_a) < 4 or len(box_b) < 4:
+            return 0.0
+        x1 = max(box_a[0], box_b[0])
+        y1 = max(box_a[1], box_b[1])
+        x2 = min(box_a[2], box_b[2])
+        y2 = min(box_a[3], box_b[3])
+        inter = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+        if inter <= 0.0:
+            return 0.0
+        area_a = max(0.0, box_a[2] - box_a[0]) * max(0.0, box_a[3] - box_a[1])
+        area_b = max(0.0, box_b[2] - box_b[0]) * max(0.0, box_b[3] - box_b[1])
+        denom = area_a + area_b - inter
+        return inter / denom if denom > 0.0 else 0.0
+
+    @classmethod
+    def _suppress_cross_class_overlaps(
+        cls, items: List[SegmentedFoodItem], iou_threshold: float = 0.65
+    ) -> List[SegmentedFoodItem]:
+        """Keeps only the highest-confidence prediction when two different classes overlap on the same object."""
+        ordered = sorted(items, key=lambda x: x.confidence, reverse=True)
+        kept: List[SegmentedFoodItem] = []
+        for cand in ordered:
+            if any(cls._bbox_iou(cand.boundingBox, prev.boundingBox) >= iou_threshold for prev in kept):
+                continue
+            kept.append(cand)
+        return kept
+
     def segment_image_bytes(
         self,
         image_bytes: bytes,
@@ -187,7 +224,7 @@ class FoodSegmentationEngine:
     ) -> Tuple[List[SegmentedFoodItem], List[SegmentedFoodItem]]:
         """
         Runs YOLOv8-seg inference on image bytes (or a pre-decoded OpenCV BGR ndarray).
-        - Uses `scan_min_conf` (defaults to `conf_threshold`) to avoid generating masks for noise.
+        - Uses class-agnostic NMS (`agnostic_nms=True`) so one food item never fires duplicate labels.
         - Performs fast orientation recovery (90° CW, 270° CW, 180°) with immediate early-exit
           once qualified items are found.
         """
@@ -209,9 +246,11 @@ class FoodSegmentationEngine:
             orig_h, orig_w = img.shape[:2]
             effective_scan_conf = self._effective_floor_conf(conf_threshold, scan_min_conf)
 
-            # 1. Primary pass at 0° orientation
-            results = self.model(img, conf=effective_scan_conf, verbose=False)[0]
-            all_detected = self._extract_items_from_results(results, orig_w, orig_h)
+            # 1. Primary pass at 0° orientation (with class-agnostic NMS)
+            results = self._run_model_predict(img, conf=effective_scan_conf)
+            all_detected = self._suppress_cross_class_overlaps(
+                self._extract_items_from_results(results, orig_w, orig_h)
+            )
             qualified_items = [
                 it for it in all_detected
                 if it.confidence >= self.get_class_threshold(it.foodCode, conf_threshold)
@@ -230,8 +269,10 @@ class FoodSegmentationEngine:
                     rot_img = cv2.rotate(img, rot_code)
                     rot_h, rot_w = rot_img.shape[:2]
                     # Filter directly at calibrated floor during recovery to avoid wasting CPU on noise masks
-                    rot_res = self.model(rot_img, conf=rot_floor_conf, verbose=False)[0]
-                    rot_raw_items = self._extract_items_from_results(rot_res, rot_w, rot_h)
+                    rot_res = self._run_model_predict(rot_img, conf=rot_floor_conf)
+                    rot_raw_items = self._suppress_cross_class_overlaps(
+                        self._extract_items_from_results(rot_res, rot_w, rot_h)
+                    )
 
                     if rot_raw_items:
                         mapped_items = self._remap_items_to_original(rot_raw_items, name, orig_w, orig_h)

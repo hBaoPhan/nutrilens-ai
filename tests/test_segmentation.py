@@ -139,10 +139,10 @@ def test_per_class_confidence_calibration_and_balanced_weights():
     assert test_engine.get_class_threshold("CHAO_LONG", 0.40) == pytest.approx(0.50)
 
     class FakeBox:
-        def __init__(self, cls_id, conf):
+        def __init__(self, cls_id, conf, xyxy=None):
             self.cls = [cls_id]
             self.conf = [conf]
-            self.xyxy = [np.array([10.0, 10.0, 50.0, 50.0])]
+            self.xyxy = [np.array(xyxy if xyxy is not None else [10.0, 10.0, 50.0, 50.0])]
 
     class FakeResult:
         def __init__(self, boxes):
@@ -150,17 +150,23 @@ def test_per_class_confidence_calibration_and_balanced_weights():
             self.masks = None
 
     class FakeModel:
-        names = {0: "CHAO_LONG", 1: "BOILED_EGG"}
+        names = {0: "CHAO_LONG", 1: "BOILED_EGG", 2: "ORANGE", 3: "RICE_WHITE"}
 
-        def __call__(self, img, conf=0.3, verbose=False):
-            # Both detected at 0.34 -> BOILED_EGG qualifies (>=0.30), CHAO_LONG rejected (<0.50)
-            return [FakeResult([FakeBox(0, 0.34), FakeBox(1, 0.34)])]
+        def __call__(self, img, conf=0.3, verbose=False, **kwargs):
+            # Different bboxes for CHAO_LONG vs BOILED_EGG so threshold calibration is tested cleanly;
+            # plus overlapping ORANGE (0.70) & RICE_WHITE (0.42) on same bbox to verify cross-class NMS
+            return [FakeResult([
+                FakeBox(0, 0.34, [10.0, 10.0, 50.0, 50.0]),
+                FakeBox(1, 0.34, [60.0, 60.0, 95.0, 95.0]),
+                FakeBox(2, 0.70, [0.0, 10.0, 40.0, 50.0]),
+                FakeBox(3, 0.42, [0.0, 10.0, 40.0, 50.0]),
+            ])]
 
     test_engine.model = FakeModel()
     dummy_img = np.zeros((100, 100, 3), dtype=np.uint8)
     qual, _ = test_engine.segment_image_bytes(b"", conf_threshold=0.40, auto_orient=False, decoded_img=dummy_img)
-    assert len(qual) == 1
-    assert qual[0].foodCode == "BOILED_EGG"
+    codes = [it.foodCode for it in qual]
+    assert codes == ["ORANGE", "BOILED_EGG"]
 
     # 2. Smoothed inverse-frequency class weights & WeightedRandomSampler image weights
     w = compute_class_weights(Counter({0: 20, 7: 400, 14: 100}), num_classes=30)
