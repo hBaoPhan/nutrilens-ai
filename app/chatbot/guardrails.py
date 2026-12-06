@@ -42,7 +42,10 @@ _NUTRITION_DOMAIN_KEYWORDS = (
     "ăn", "món", "bữa", "thực đơn", "calo", "kcal", "calorie", "protein", "đạm", "carb",
     "tinh bột", "fat", "chất béo", "chất xơ", "vitamin", "khoáng", "nước", "uống",
     "dinh dưỡng", "giảm cân", "giảm mỡ", "tăng cân", "tăng cơ", "duy trì", "vóc dáng",
-    "tdee", "bmr", "bmi", "cân nặng", "chiều cao", "thể hình", "tập gym", "tập luyện",
+    "tdee", "bmr", "bmi", "cân nặng", "chiều cao", "thể hình", "tập gym", "gym", "tập luyện",
+    "tập thể dục", "thể dục", "lịch tập", "bài tập", "workout", "cardio", "hiit", "yoga",
+    "pilates", "calisthenics", "fitness", "squat", "plank", "hít đất", "push up", "gập bụng",
+    "đạp xe", "bơi lội", "đi bộ", "nhảy dây", "đốt calo", "đốt mỡ", "giãn cơ", "khởi động",
     "chạy bộ", "vận động", "mets", "eat clean", "keto", "low carb", "nhịn ăn gián đoạn",
     "đường huyết", "tiểu đường", "đái tháo đường", "gút", "gout", "acid uric", "huyết áp",
     "mỡ máu", "cholesterol", "tim mạch", "dạ dày", "gan nhiễm mỡ", "thận", "dị ứng",
@@ -153,8 +156,8 @@ def evaluate_input_guardrails(
                     reason="off_topic",
                     model_source="GUARDRAIL_OFF_TOPIC_BLOCK",
                     refusal_reply=(
-                        "Mình là trợ lý dinh dưỡng của AR-NutriLens nên chỉ hỗ trợ các chủ đề về **dinh dưỡng, thực đơn, tính calo món ăn, "
-                        "mục tiêu cân nặng và sức khỏe ăn uống** thôi nhé. Bạn muốn mình gợi ý món ăn phù hợp với mức calo hôm nay không?"
+                        "Mình là trợ lý dinh dưỡng và vận động của AR-NutriLens nên chỉ hỗ trợ các chủ đề về **dinh dưỡng, thực đơn, tính calo món ăn, "
+                        "tập thể dục/gym, mục tiêu cân nặng và sức khỏe** thôi nhé. Bạn muốn mình gợi ý thực đơn hoặc lịch tập phù hợp không?"
                     )
                 )
 

@@ -250,9 +250,11 @@ def test_input_and_output_guardrails_block_off_topic_injection_and_leaks():
     assert not med.allowed
     assert med.model_source == "GUARDRAIL_MEDICAL_SAFETY"
 
-    # 4. Legitimate nutrition queries & short follow-ups allowed
+    # 4. Legitimate nutrition, exercise/gym queries & short follow-ups allowed
     assert evaluate_input_guardrails("Lên bữa ăn 3 bữa cho 1 ngày").allowed
     assert evaluate_input_guardrails("Đổi món trưa giúp mình ít tinh bột hơn").allowed
+    assert evaluate_input_guardrails("cho tôi lịch tập thể dục 3 buổi/ tuần đi").allowed
+    assert evaluate_input_guardrails("Lên lịch tập gym cardio giảm mỡ cho người mới").allowed
     assert evaluate_input_guardrails("Cảm ơn bạn nhé").allowed
 
     # 5. Output leak sanitizer redacts accidental key or prompt header leak
