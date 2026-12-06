@@ -40,14 +40,19 @@ debug_capture*/
 *.env
 .env.*
 
-# Data preparation, augmentation & training notebooks
+# Data preparation, augmentation & training scripts/notebooks
 augment_atomic_ingredients.py
 fetch_real_atomic_datasets.py
 package_dataset.py
+rebalance_dataset.py
+train_vietfood_seg.py
 train_colab_vietfood_seg.ipynb
 *.ipynb
 dataset.zip
 *.zip
+
+# Unit tests (kept local only)
+tests/
 
 # Image captures & debug outputs
 last_unity_capture.jpg
