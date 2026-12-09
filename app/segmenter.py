@@ -161,6 +161,7 @@ class FoodSegmentationEngine:
 
     def _load_model(self):
         try:
+            import sys
             from ultralytics import YOLO
             target_weights = self.weights_path
             if not target_weights or not os.path.exists(target_weights):
@@ -172,7 +173,47 @@ class FoodSegmentationEngine:
                     target_weights = "yolov8n-seg.pt"
             self.weights_path = target_weights
             print(f"[NutriLens AI] Loading YOLO segmentation model from: {target_weights}")
-            self.model = YOLO(target_weights)
+            try:
+                self.model = YOLO(target_weights)
+            except AttributeError as attr_err:
+                if "__main__" not in str(attr_err):
+                    raise
+                # Recover gracefully if a Colab checkpoint pickled training-only loss wrappers on __main__
+                class _TrainingWrapperStub:
+                    def __init__(self, *args, **kwargs):
+                        pass
+
+                    def __call__(self, *args, **kwargs):
+                        return None
+
+                main_mod = sys.modules.get("__main__")
+                injected = []
+                if main_mod is not None:
+                    for stub_name in (
+                        "WrappedCriterionInit",
+                        "PositiveFocalCrossGroupBCE",
+                        "_wrapped_init_criterion",
+                        "wrapped_init",
+                    ):
+                        if not hasattr(main_mod, stub_name):
+                            setattr(main_mod, stub_name, _TrainingWrapperStub)
+                            injected.append(stub_name)
+                try:
+                    self.model = YOLO(target_weights)
+                    inner = getattr(self.model, "model", None)
+                    if inner is not None and hasattr(inner, "__dict__"):
+                        for bad_attr in ("init_criterion", "criterion", "_nutrilens_loss_patched"):
+                            inner.__dict__.pop(bad_attr, None)
+                    logger.warning(
+                        f"Recovered YOLO checkpoint with training-only __main__ wrapper ({attr_err}); loaded cleanly for inference."
+                    )
+                finally:
+                    if main_mod is not None:
+                        for stub_name in injected:
+                            try:
+                                delattr(main_mod, stub_name)
+                            except Exception:
+                                pass
             print("[NutriLens AI] YOLO model loaded successfully!")
         except Exception as e:
             print(f"[NutriLens AI] Warning: Could not initialize YOLO model: {e}")
