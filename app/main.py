@@ -2,14 +2,16 @@
 import os
 import time
 import uuid
+import json
 import asyncio
 import logging
 from contextvars import ContextVar
 from datetime import datetime
 from typing import Optional, List
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Header, Request, status
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Header, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
 from app.schemas import (
+    ArCaptureMetadata,
     SegmentationResponse,
     RAGRecommendationRequest,
     RAGRecommendationResponse,
@@ -19,6 +21,7 @@ from app.schemas import (
     ChatHistoryResponse
 )
 from app.segmenter import FoodSegmentationEngine
+from app.volumetric_estimator import VolumetricFoodEstimator
 from app.rag_recommender import recommender
 from app.chatbot.rag_engine import chatbot_engine
 
@@ -69,6 +72,7 @@ async def correlation_id_middleware(request: Request, call_next):
 default_weights = "weights/yolov8_vietfood_seg.pt" if os.path.exists("weights/yolov8_vietfood_seg.pt") else "yolov8n-seg.pt"
 weights_path = os.getenv("MODEL_WEIGHTS_PATH", default_weights)
 engine = FoodSegmentationEngine(weights_path=weights_path)
+volumetric_estimator = VolumetricFoodEstimator()
 
 # Cache last diagnostic info in memory for instant inspection
 last_diagnostic_cache = {}
@@ -261,6 +265,7 @@ async def health_check():
         "service": "nutrilens-ai-segmentation",
         "modelLoaded": model_loaded,
         "weights": engine.weights_path,
+        "volumetricEngine": volumetric_estimator.get_status(),
         "chatbot": chatbot_engine.get_llm_status(),
         "debugCaptureDirs": get_debug_capture_dirs()
     }
@@ -297,6 +302,8 @@ async def get_last_diagnostic():
 @app.post("/api/v1/vision/segment", response_model=SegmentationResponse, status_code=status.HTTP_200_OK)
 async def segment_food(
     image: UploadFile = File(...),
+    depth_map: Optional[UploadFile] = File(None, description="Optional 16-bit millimeter PNG depth map from ARKit LiDAR / ARCore Depth"),
+    ar_metadata: Optional[str] = Form(None, description="Optional JSON ArCaptureMetadata (intrinsics, tablePlane, mode, cropRect)"),
     min_conf: Optional[float] = Query(None, description="Optional minimum confidence threshold override (e.g. 0.40)"),
     include_all: bool = Query(False, description="If true, returns all detected candidates in items list")
 ):
@@ -305,7 +312,10 @@ async def segment_food(
     content_type = image.content_type or "unknown"
     timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    logger.info(f"📸 Incoming POST /api/v1/vision/segment | File: {filename} ({content_type})")
+    logger.info(
+        f"📸 Incoming POST /api/v1/vision/segment | File: {filename} ({content_type}) | "
+        f"ARMeta: {'yes' if ar_metadata else 'no'} | DepthMap: {'yes' if depth_map else 'no'}"
+    )
 
     # Validate MIME type
     if image.content_type not in ["image/jpeg", "image/png", "image/webp"]:
@@ -314,6 +324,16 @@ async def segment_food(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Unsupported image format: {image.content_type}. Only JPEG, PNG, and WebP are allowed."
         )
+
+    parsed_ar_meta: Optional[ArCaptureMetadata] = None
+    if ar_metadata and ar_metadata.strip():
+        try:
+            parsed_ar_meta = ArCaptureMetadata.model_validate_json(ar_metadata.strip())
+        except Exception as meta_ex:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid ar_metadata JSON payload: {meta_ex}"
+            )
 
     content = await image.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
@@ -329,6 +349,17 @@ async def segment_food(
             detail="Uploaded image payload is empty"
         )
 
+    depth_bytes: Optional[bytes] = None
+    if depth_map is not None:
+        raw_depth = await depth_map.read(MAX_UPLOAD_BYTES + 1)
+        if len(raw_depth) > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="Uploaded depth_map exceeds maximum allowed size"
+            )
+        if len(raw_depth) > 0:
+            depth_bytes = raw_depth
+
     size_kb = len(content) / 1024.0
 
     # 1. SAVE RAW IMAGE IMMEDIATELY TO DEBUG_CAPTURES FOLDERS
@@ -336,9 +367,9 @@ async def segment_food(
     if saved_raw:
         logger.info(f"💾 Raw capture saved ({size_kb:.1f} KB): {os.path.basename(saved_raw[0])} -> {len(saved_raw)} locations")
 
-    # 2. RUN IN-DEPTH COMPUTER VISION DIAGNOSTIC ONLY WHEN EXPLICITLY ENABLED
+    # 2. DECODE BGR IMAGE ONCE WHEN NEEDED (AR VOLUMETRIC ESTIMATION OR DEBUG DIAGNOSTICS)
     cv_img = None
-    if ENABLE_VISION_DEBUG_CAPTURE:
+    if ENABLE_VISION_DEBUG_CAPTURE or parsed_ar_meta is not None:
         try:
             import cv2
             import numpy as np
@@ -346,7 +377,7 @@ async def segment_food(
             nparr = np.frombuffer(content, np.uint8)
             cv_img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
 
-            if cv_img is not None:
+            if cv_img is not None and ENABLE_VISION_DEBUG_CAPTURE:
                 img_h, img_w = cv_img.shape[:2]
                 aspect_ratio = img_w / float(img_h)
                 orientation_type = "Landscape" if aspect_ratio > 1.05 else ("Portrait" if aspect_ratio < 0.95 else "Square")
@@ -371,7 +402,7 @@ async def segment_food(
                     "contrast": round(contrast_std, 1),
                 })
         except Exception as diag_ex:
-            logger.warning(f"Diagnostic error: {diag_ex}")
+            logger.warning(f"Image decode / diagnostic error: {diag_ex}")
 
     # 3. PERFORM OPTIMIZED NON-BLOCKING SEGMENTATION INFERENCE
     default_conf_thresh = float(os.getenv("YOLO_CONF_THRESHOLD", "0.40"))
@@ -413,7 +444,7 @@ async def segment_food(
             )
 
     # 4. GENERATE AND SAVE ANNOTATED VISUAL PREDICTION OVERLAY
-    if cv_img is not None:
+    if cv_img is not None and ENABLE_VISION_DEBUG_CAPTURE:
         try:
             annotated_img = draw_prediction_overlay(cv_img, all_detected, effective_conf_thresh)
             saved_pred = save_prediction_debug_captures(annotated_img, timestamp_str)
@@ -423,6 +454,26 @@ async def segment_food(
             logger.warning(f"Could not generate prediction overlay image: {draw_ex}")
 
     output_items = all_detected if include_all else qualified_items
+
+    # 5. 3-TIER AR VOLUMETRIC ESTIMATION (LiDAR / ARCore Depth -> Depth Anything V2 -> AR Plane Geometric)
+    ar_summary = None
+    if output_items and parsed_ar_meta is not None:
+        output_items, ar_summary = await asyncio.to_thread(
+            volumetric_estimator.estimate_items,
+            output_items,
+            cv_img,
+            parsed_ar_meta,
+            depth_bytes,
+        )
+        logger.info(
+            "📐 AR Volumetric Summary: tier=%s | plane=%.2fm | hwDepth=%s | depthAnything=%s",
+            ar_summary.get("tier"),
+            ar_summary.get("planeDistanceMeters", 0.0),
+            ar_summary.get("hardwareDepthUsed"),
+            ar_summary.get("depthAnythingUsed"),
+        )
+        if include_all:
+            all_detected = output_items
 
     # Compute instance summary counts (e.g. {"BOILED_EGG": 2})
     item_counts = {}
@@ -437,7 +488,8 @@ async def segment_food(
         totalComponentsDetected=len(output_items),
         itemCounts=item_counts,
         items=output_items,
-        allDetected=all_detected if include_all else None
+        allDetected=all_detected if include_all else None,
+        arMeasurementSummary=ar_summary,
     )
 
 

@@ -11,6 +11,64 @@ class SegmentedFoodItem(BaseModel):
     confidence: float = Field(..., ge=0.0, le=1.0, description="Confidence score")
     polygonNormalized: List[List[float]] = Field(..., description="List of [x, y] coordinates forming 2D contour")
     boundingBox: List[float] = Field(..., description="[x_min, y_min, x_max, y_max]")
+    estimatedVolumeCm3: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        description="Estimated 3D food volume in cubic centimeters (cm3)"
+    )
+    footprintAreaCm2: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        description="Estimated real-world food footprint area on the table plane in cm2"
+    )
+    estimatedHeightCm: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        description="Estimated average or effective height above the table plane in cm"
+    )
+    estimationSource: str = Field(
+        default="CATALOG_DEFAULT",
+        description="Measurement tier: AR_LIDAR_DEPTH | AR_CORE_DEPTH | AR_PLANE_DEPTH_ANYTHING | AR_PLANE_GEOMETRIC | CATALOG_DEFAULT"
+    )
+    measurementConfidence: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Confidence score of the 3D volumetric measurement"
+    )
+
+class ArCameraIntrinsics(BaseModel):
+    fx: float = Field(..., gt=0.0, description="Horizontal focal length in pixels")
+    fy: float = Field(..., gt=0.0, description="Vertical focal length in pixels")
+    cx: float = Field(..., ge=0.0, description="Principal point X in pixels")
+    cy: float = Field(..., ge=0.0, description="Principal point Y in pixels")
+    width: int = Field(..., gt=0, description="Reference RGB image width in pixels")
+    height: int = Field(..., gt=0, description="Reference RGB image height in pixels")
+
+class ArTablePlane(BaseModel):
+    normal: List[float] = Field(..., min_length=3, max_length=3, description="Unit normal [nx, ny, nz] in camera space")
+    distanceMeters: float = Field(..., gt=0.05, lt=5.0, description="Perpendicular distance from camera optical center to table plane (m)")
+
+class ArCaptureMetadata(BaseModel):
+    mode: str = Field(
+        default="AR_PLANE_ONLY",
+        description="Capture source mode: AR_LIDAR_DEPTH | AR_CORE_DEPTH | AR_PLANE_ONLY | CAMERA_2D"
+    )
+    intrinsics: Optional[ArCameraIntrinsics] = None
+    tablePlane: Optional[ArTablePlane] = None
+    cropRect: Optional[List[float]] = Field(
+        default=None,
+        min_length=4,
+        max_length=4,
+        description="Optional [x, y, w, h] crop applied to the RGB image relative to intrinsics frame"
+    )
+    depthScaleMeters: float = Field(
+        default=0.001,
+        gt=0.0,
+        description="Meters per depth-map unit (default 0.001 = 1 millimeter per uint16 unit)"
+    )
+    tiltDeg: Optional[float] = Field(default=None, ge=0.0, le=90.0)
+    distanceToCenterMeters: Optional[float] = Field(default=None, gt=0.0, lt=5.0)
 
 class SegmentationResponse(BaseModel):
     status: str = Field("SUCCESS", description="Operation status")
@@ -23,6 +81,10 @@ class SegmentationResponse(BaseModel):
     allDetected: Optional[List[SegmentedFoodItem]] = Field(
         default=None,
         description="All candidates detected by YOLO model including low confidence (< 0.40)"
+    )
+    arMeasurementSummary: Optional[dict] = Field(
+        default=None,
+        description="Diagnostic summary of 3D AR volumetric estimation tier and calibration metrics"
     )
 
 # ==============================================================================
