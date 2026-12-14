@@ -111,6 +111,8 @@ class FoodSegmentationEngine:
     def __init__(self, weights_path: Optional[str] = None):
         self.weights_path = weights_path
         self.model = None
+        self.architecture_tag = "YOLO8"
+        self.is_nms_free = False
         self.atomic_conf_threshold = float(os.getenv("YOLO_ATOMIC_CONF_THRESHOLD", "0.38"))
         self.nms_iou_threshold = float(os.getenv("YOLO_NMS_IOU", "0.55"))
         self.class_thresholds: Dict[str, float] = self._load_class_thresholds()
@@ -165,7 +167,11 @@ class FoodSegmentationEngine:
             from ultralytics import YOLO
             target_weights = self.weights_path
             if not target_weights or not os.path.exists(target_weights):
-                if os.path.exists("weights/yolov8_vietfood_seg.pt"):
+                if os.path.exists("weights/yolo26_vietfood_seg.pt"):
+                    target_weights = "weights/yolo26_vietfood_seg.pt"
+                elif os.path.exists("weights/yolo26s_vietfood_seg.pt"):
+                    target_weights = "weights/yolo26s_vietfood_seg.pt"
+                elif os.path.exists("weights/yolov8_vietfood_seg.pt"):
                     target_weights = "weights/yolov8_vietfood_seg.pt"
                 elif os.path.exists("yolov8_vietfood_seg.pt"):
                     target_weights = "yolov8_vietfood_seg.pt"
@@ -214,12 +220,26 @@ class FoodSegmentationEngine:
                                 delattr(main_mod, stub_name)
                             except Exception:
                                 pass
-            print("[NutriLens AI] YOLO model loaded successfully!")
+            inner_model = getattr(self.model, "model", None)
+            self.is_nms_free = bool(
+                getattr(inner_model, "end2end", False)
+                or "yolo26" in str(target_weights).lower()
+            )
+            self.architecture_tag = "YOLO26" if "yolo26" in str(target_weights).lower() else "YOLO8"
+            print(
+                f"[NutriLens AI] {self.architecture_tag} model loaded successfully "
+                f"(nms_free={self.is_nms_free})!"
+            )
         except Exception as e:
             print(f"[NutriLens AI] Warning: Could not initialize YOLO model: {e}")
             self.model = None
 
     def _run_model_predict(self, img, conf: float):
+        if getattr(self, "is_nms_free", False):
+            try:
+                return self.model(img, conf=conf, verbose=False)[0]
+            except TypeError:
+                return self.model(img, conf=conf)[0]
         iou = getattr(self, "nms_iou_threshold", 0.55)
         try:
             return self.model(img, conf=conf, iou=iou, agnostic_nms=True, verbose=False)[0]

@@ -22,6 +22,7 @@ from app.schemas import (
 )
 from app.segmenter import FoodSegmentationEngine
 from app.volumetric_estimator import VolumetricFoodEstimator
+from app.vision_fallback import GeminiVisionFallbackEngine
 from app.rag_recommender import recommender
 from app.chatbot.rag_engine import chatbot_engine
 
@@ -69,10 +70,18 @@ async def correlation_id_middleware(request: Request, call_next):
     finally:
         correlation_id_ctx.reset(token)
 
-default_weights = "weights/yolov8_vietfood_seg.pt" if os.path.exists("weights/yolov8_vietfood_seg.pt") else "yolov8n-seg.pt"
+if os.path.exists("weights/yolo26_vietfood_seg.pt"):
+    default_weights = "weights/yolo26_vietfood_seg.pt"
+elif os.path.exists("weights/yolo26s_vietfood_seg.pt"):
+    default_weights = "weights/yolo26s_vietfood_seg.pt"
+elif os.path.exists("weights/yolov8_vietfood_seg.pt"):
+    default_weights = "weights/yolov8_vietfood_seg.pt"
+else:
+    default_weights = "yolov8n-seg.pt"
 weights_path = os.getenv("MODEL_WEIGHTS_PATH", default_weights)
 engine = FoodSegmentationEngine(weights_path=weights_path)
 volumetric_estimator = VolumetricFoodEstimator()
+vision_fallback = GeminiVisionFallbackEngine()
 
 # Cache last diagnostic info in memory for instant inspection
 last_diagnostic_cache = {}
@@ -264,8 +273,11 @@ async def health_check():
         "status": "HEALTHY",
         "service": "nutrilens-ai-segmentation",
         "modelLoaded": model_loaded,
+        "architecture": getattr(engine, "architecture_tag", "YOLO8"),
+        "nmsFree": getattr(engine, "is_nms_free", False),
         "weights": engine.weights_path,
         "volumetricEngine": volumetric_estimator.get_status(),
+        "hybridVisionFallback": vision_fallback.get_status(),
         "chatbot": chatbot_engine.get_llm_status(),
         "debugCaptureDirs": get_debug_capture_dirs()
     }
@@ -305,7 +317,10 @@ async def segment_food(
     depth_map: Optional[UploadFile] = File(None, description="Optional 16-bit millimeter PNG depth map from ARKit LiDAR / ARCore Depth"),
     ar_metadata: Optional[str] = Form(None, description="Optional JSON ArCaptureMetadata (intrinsics, tablePlane, mode, cropRect)"),
     min_conf: Optional[float] = Query(None, description="Optional minimum confidence threshold override (e.g. 0.40)"),
-    include_all: bool = Query(False, description="If true, returns all detected candidates in items list")
+    include_all: bool = Query(False, description="If true, returns all detected candidates in items list"),
+    allow_gemini_fallback: bool = Query(True, description="Allow hybrid Gemini Vision fallback when YOLO detects 0 items or low confidence"),
+    force_gemini: bool = Query(False, description="Force Gemini Vision analysis directly (Deep AI Scan button)"),
+    x_user_username: Optional[str] = Header(None, alias="X-User-Username")
 ):
     start_time = time.time()
     filename = image.filename or "unknown"
@@ -404,44 +419,78 @@ async def segment_food(
         except Exception as diag_ex:
             logger.warning(f"Image decode / diagnostic error: {diag_ex}")
 
-    # 3. PERFORM OPTIMIZED NON-BLOCKING SEGMENTATION INFERENCE
+    # 3. PERFORM HYBRID RECOGNITION: FAST LOCAL YOLO26/YOLO8 CORE + GEMINI VISION FALLBACK
     default_conf_thresh = float(os.getenv("YOLO_CONF_THRESHOLD", "0.40"))
     effective_conf_thresh = min_conf if min_conf is not None else default_conf_thresh
     # Only scan below conf_threshold when diagnostic include_all=True (default min 0.20 instead of 0.01 noise)
     diagnostic_min_conf = float(os.getenv("YOLO_SCAN_MIN_CONF", "0.20"))
     effective_scan_conf = diagnostic_min_conf if include_all else effective_conf_thresh
 
-    qualified_items, all_detected = await asyncio.to_thread(
-        engine.segment_image_bytes,
-        content,
-        conf_threshold=effective_conf_thresh,
-        scan_min_conf=effective_scan_conf,
-        auto_orient=True,
-        decoded_img=cv_img,
-    )
-    inference_ms = (time.time() - start_time) * 1000.0
+    yolo_arch = getattr(engine, "architecture_tag", "YOLO8")
+    recognition_engine = yolo_arch
+    fallback_triggered = False
+    fallback_reason: Optional[str] = None
 
+    if force_gemini and vision_fallback.is_enabled():
+        qualified_items, all_detected = [], []
+    else:
+        qualified_items, all_detected = await asyncio.to_thread(
+            engine.segment_image_bytes,
+            content,
+            conf_threshold=effective_conf_thresh,
+            scan_min_conf=effective_scan_conf,
+            auto_orient=True,
+            decoded_img=cv_img,
+        )
+
+    inference_ms = (time.time() - start_time) * 1000.0
     low_conf_items = [it for it in all_detected if it.confidence < effective_conf_thresh]
 
-    if len(all_detected) == 0:
-        logger.info(
-            f"🔍 Scan Result ({size_kb:.1f} KB | {inference_ms:.1f}ms): "
-            f"0 objects detected by YOLO model"
-        )
-    else:
-        logger.info(
-            f"🎯 Scan Result ({size_kb:.1f} KB | {inference_ms:.1f}ms): "
-            f"Total {len(all_detected)} object(s) detected "
-            f"[{len(qualified_items)} qualified (>= {effective_conf_thresh * 100:.0f}%), "
-            f"{len(low_conf_items)} low confidence (< {effective_conf_thresh * 100:.0f}%)]"
-        )
-        for idx, it in enumerate(all_detected, start=1):
-            mask_pts = len(it.polygonNormalized) if it.polygonNormalized else 0
-            status_tag = f"✅ [QUALIFIED >= {effective_conf_thresh * 100:.0f}%]" if it.confidence >= effective_conf_thresh else f"⚠️ [LOW_CONF  < {effective_conf_thresh * 100:.0f}%]"
+    if not force_gemini:
+        if len(all_detected) == 0:
             logger.info(
-                f"   [#{idx:02d}] {status_tag} FoodCode: {it.foodCode:<22} | "
-                f"Conf: {it.confidence * 100:5.1f}% | BBox: {it.boundingBox} | Mask: {mask_pts} pts"
+                f"🔍 Scan Result ({size_kb:.1f} KB | {inference_ms:.1f}ms): "
+                f"0 objects detected by {yolo_arch} model"
             )
+        else:
+            logger.info(
+                f"🎯 Scan Result ({size_kb:.1f} KB | {inference_ms:.1f}ms): "
+                f"Total {len(all_detected)} object(s) detected by {yolo_arch} "
+                f"[{len(qualified_items)} qualified (>= {effective_conf_thresh * 100:.0f}%), "
+                f"{len(low_conf_items)} low confidence (< {effective_conf_thresh * 100:.0f}%)]"
+            )
+            for idx, it in enumerate(all_detected, start=1):
+                mask_pts = len(it.polygonNormalized) if it.polygonNormalized else 0
+                status_tag = f"✅ [QUALIFIED >= {effective_conf_thresh * 100:.0f}%]" if it.confidence >= effective_conf_thresh else f"⚠️ [LOW_CONF  < {effective_conf_thresh * 100:.0f}%]"
+                logger.info(
+                    f"   [#{idx:02d}] {status_tag} FoodCode: {it.foodCode:<22} | "
+                    f"Conf: {it.confidence * 100:5.1f}% | BBox: {it.boundingBox} | Mask: {mask_pts} pts"
+                )
+
+    # 3B. HYBRID GEMINI VISION FALLBACK (when 0 detections, uncertain confidence < 0.55, or user forced)
+    should_fallback, trigger_reason = (
+        vision_fallback.should_trigger_fallback(qualified_items, force_gemini=force_gemini)
+        if allow_gemini_fallback or force_gemini
+        else (False, None)
+    )
+    if should_fallback:
+        fallback_triggered = True
+        fallback_reason = trigger_reason
+        img_w = cv_img.shape[1] if cv_img is not None else None
+        img_h = cv_img.shape[0] if cv_img is not None else None
+        gemini_items, gemini_status = await vision_fallback.analyze_image(
+            content,
+            username=x_user_username,
+            orig_w=img_w,
+            orig_h=img_h,
+        )
+        if gemini_items:
+            qualified_items = gemini_items
+            all_detected = gemini_items
+            recognition_engine = "GEMINI_VISION_FALLBACK"
+            fallback_reason = f"{trigger_reason}:{gemini_status}"
+        else:
+            fallback_reason = f"{trigger_reason}:{gemini_status}"
 
     # 4. GENERATE AND SAVE ANNOTATED VISUAL PREDICTION OVERLAY
     if cv_img is not None and ENABLE_VISION_DEBUG_CAPTURE:
@@ -481,7 +530,7 @@ async def segment_food(
         item_counts[it.foodCode] = item_counts.get(it.foodCode, 0) + 1
 
     if item_counts:
-        logger.info(f"📊 Instance Summary Counts: {item_counts}")
+        logger.info(f"📊 Instance Summary Counts ({recognition_engine}): {item_counts}")
 
     return SegmentationResponse(
         status="SUCCESS",
@@ -490,6 +539,9 @@ async def segment_food(
         items=output_items,
         allDetected=all_detected if include_all else None,
         arMeasurementSummary=ar_summary,
+        recognitionEngine=recognition_engine,
+        fallbackTriggered=fallback_triggered,
+        fallbackReason=fallback_reason,
     )
 
 

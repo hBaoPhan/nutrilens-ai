@@ -6,6 +6,15 @@ class NormalizedPoint(BaseModel):
     x: float = Field(..., ge=0.0, le=1.0, description="Normalized X coordinate in [0, 1]")
     y: float = Field(..., ge=0.0, le=1.0, description="Normalized Y coordinate in [0, 1]")
 
+class InlineNutritionEstimate(BaseModel):
+    densityGramsPerCm3: float = Field(default=1.0, ge=0.25, le=1.5)
+    kcalPer100g: float = Field(..., ge=0.0, le=900.0)
+    proteinPer100g: float = Field(default=0.0, ge=0.0, le=100.0)
+    carbPer100g: float = Field(default=0.0, ge=0.0, le=100.0)
+    fatPer100g: float = Field(default=0.0, ge=0.0, le=100.0)
+    estimatedWeightGrams: Optional[float] = Field(default=None, ge=5.0, le=3000.0)
+
+
 class SegmentedFoodItem(BaseModel):
     foodCode: str = Field(..., description="Standardized food code identifier")
     confidence: float = Field(..., ge=0.0, le=1.0, description="Confidence score")
@@ -35,6 +44,41 @@ class SegmentedFoodItem(BaseModel):
         ge=0.0,
         le=1.0,
         description="Confidence score of the 3D volumetric measurement"
+    )
+    recognitionSource: str = Field(
+        default="YOLO_CATALOG",
+        description="Recognition engine source: YOLO_CATALOG | GEMINI_CATALOG | GEMINI_EXTERNAL"
+    )
+    displayName: Optional[str] = Field(
+        default=None,
+        max_length=150,
+        description="Human-readable Vietnamese dish name (populated especially for GEMINI_EXTERNAL dishes)"
+    )
+    category: Optional[str] = Field(
+        default=None,
+        max_length=40,
+        description="Suggested category: Breakfast | Lunch | Dinner | Snack"
+    )
+    foodType: Optional[str] = Field(
+        default=None,
+        max_length=40,
+        description="COMPOSITE_DISH | ATOMIC_INGREDIENT"
+    )
+    isExternalDish: bool = Field(
+        default=False,
+        description="True when dish is outside canonical DB catalog and estimated via Gemini Vision"
+    )
+    inlineNutrition: Optional[InlineNutritionEstimate] = Field(
+        default=None,
+        description="AI-estimated nutrition per 100g & density for external dishes not in food_densities"
+    )
+    allergenTags: List[str] = Field(
+        default_factory=list,
+        description="Detected clinical allergen codes: SEAFOOD, PEANUT, EGG, DAIRY, SOY"
+    )
+    conditionRisks: List[str] = Field(
+        default_factory=list,
+        description="Detected clinical condition risks: DIABETES, GOUT, HYPERTENSION, DYSLIPIDEMIA, GASTRITIS"
     )
 
 class ArCameraIntrinsics(BaseModel):
@@ -85,6 +129,18 @@ class SegmentationResponse(BaseModel):
     arMeasurementSummary: Optional[dict] = Field(
         default=None,
         description="Diagnostic summary of 3D AR volumetric estimation tier and calibration metrics"
+    )
+    recognitionEngine: str = Field(
+        default="YOLO8",
+        description="Primary recognition engine used: YOLO26 | YOLO8 | GEMINI_VISION_FALLBACK | HYBRID"
+    )
+    fallbackTriggered: bool = Field(
+        default=False,
+        description="True if Gemini Vision API fallback was invoked for this scan"
+    )
+    fallbackReason: Optional[str] = Field(
+        default=None,
+        description="Reason why Gemini Vision fallback was triggered (e.g. ZERO_DETECTIONS, LOW_CONFIDENCE, USER_FORCED)"
     )
 
 # ==============================================================================
