@@ -882,7 +882,54 @@ CLINICAL_GUIDELINES: Dict[str, Dict[str, Any]] = {
             "Tăng cường Kali & Magie tự nhiên: Bổ sung chuối tiêu chín, khoai lang luộc, rau bina, bông cải xanh để làm giãn thành mạch.",
             "Hạn chế mỡ động vật và thịt đỏ chế biến sẵn (lạp xưởng, giò thủ, chả mỡ); ưu tiên đạm nạc từ cá biển và ức gà."
         ]
+    },
+    "DYSLIPIDEMIA": {
+        "title": "Hướng Dẫn Dinh Dưỡng Lâm Sàng Cho Người Mỡ Máu Cao (Rối Loạn Lipid Máu)",
+        "keyRules": [
+            "Cắt giảm tối đa chất béo bão hòa và chất béo chuyển hóa (trans fat): Tránh nội tạng động vật (cháo lòng), thịt ba chỉ mỡ, heo quay, da gà vịt, các món chiên ngập dầu (chả giò, bánh xèo, cơm rang).",
+            "Ưu tiên chất béo tốt không bão hòa & Omega-3: Cá hồi áp chảo, bơ sáp tươi lượng vừa phải (50-80g), dầu ô-liu giúp giảm LDL-cholesterol xấu và tăng HDL-cholesterol tốt.",
+            "Tăng cường chất xơ hòa tan (Beta-Glucan & Pectin): Yến mạch (oatmeal), bông cải xanh, táo, cà rốt, nấm giúp cuốn thải cholesterol dư thừa qua đường tiêu hóa.",
+            "Ưu tiên phương pháp chế biến hấp, luộc, áp chảo không dầu; kết hợp vận động aerobic tối thiểu 150 phút/tuần."
+        ]
+    },
+    "GASTRITIS": {
+        "title": "Hướng Dẫn Dinh Dưỡng Cho Người Viêm Loét & Trào Ngược Dạ Dày (GERD)",
+        "keyRules": [
+            "Tránh tuyệt đối các món quá cay, quá chua, nhiều tiêu ớt hoặc dầu mỡ chiên rán khi bụng đói (bún bò Huế cay, canh chua gắt, bánh tráng trộn, đồ chiên rán).",
+            "Ưu tiên thức ăn mềm, ấm, dễ tiêu và trung hòa acid dịch vị: Cháo mềm ít béo, cơm nấu chín mềm, yến mạch nấu chín, khoai lang luộc, đậu phụ hấp, ức gà luộc, chuối chín.",
+            "Chia nhỏ bữa ăn (4-5 bữa/ngày), ăn đúng giờ, nhai thật kỹ; không nằm ngay sau khi ăn ít nhất 2-3 giờ và tránh cà phê đậm đặc lúc đói.",
+            "Hạn chế đồ uống có ga, bia rượu và các loại trái cây quá chua (cam chua) khi bụng đang rỗng."
+        ]
     }
+}
+
+# Accent-folded Vietnamese domain synonym expansion for robust mobile search
+VIETNAMESE_SYNONYM_MAP: Dict[str, List[str]] = {
+    "gut": ["gout", "acid_uric", "purin"],
+    "gout": ["gut", "acid_uric", "purin"],
+    "tieu_duong": ["dai_thao_duong", "duong_huyet", "diabetes"],
+    "duong_huyet": ["tieu_duong", "diabetes"],
+    "huyet_ap": ["tim_mach", "natri", "hypertension", "dash"],
+    "mo_mau": ["cholesterol", "lipid", "dyslipidemia"],
+    "cholesterol": ["mo_mau", "lipid", "dyslipidemia"],
+    "da_day": ["trao_nguoc", "bao_tu", "gastritis"],
+    "bao_tu": ["da_day", "trao_nguoc", "gastritis"],
+    "giam_can": ["giam_mo", "eat_clean", "tham_hut", "lose_weight"],
+    "giam_mo": ["giam_can", "eat_clean", "lose_weight"],
+    "tang_co": ["tap_gym", "protein", "dam", "gain_muscle"],
+    "tap_gym": ["tang_co", "protein", "the_hinh"],
+    "dam": ["protein"],
+    "protein": ["dam"],
+    "tinh_bot": ["carb", "carbs"],
+    "chat_beo": ["fat"],
+    "sup_lo": ["bong_cai"],
+    "bong_cai": ["sup_lo"],
+    "dua_leo": ["dua_chuot"],
+    "dua_chuot": ["dua_leo"],
+    "dau_hu": ["dau_phu"],
+    "dau_phu": ["dau_hu"],
+    "ngo": ["bap"],
+    "bap": ["ngo"],
 }
 
 EVIDENCE_BASED_TIPS: List[Dict[str, str]] = [

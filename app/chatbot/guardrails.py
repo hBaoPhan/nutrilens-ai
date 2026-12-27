@@ -7,10 +7,19 @@ and validates LLM output before returning to clients.
 """
 import re
 import logging
+import unicodedata
 from dataclasses import dataclass
 from typing import List, Dict, Any, Optional
 
 logger = logging.getLogger("nutrilens-ai")
+
+
+def _fold_vi(text: str) -> str:
+    if not text:
+        return ""
+    replaced = text.replace("đ", "d").replace("Đ", "D")
+    nfkd = unicodedata.normalize("NFKD", replaced)
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch)).lower()
 
 
 @dataclass(frozen=True)
@@ -92,12 +101,58 @@ GEMINI_SAFETY_SETTINGS: List[Dict[str, str]] = [
 ]
 
 
+# Curated unambiguous accent-folded nutrition/workout phrases (avoids Vietnamese homograph collisions like "tôi" vs "tối")
+_NUTRITION_KEYWORDS_FOLDED = (
+    "calo", "kcal", "calorie", "protein", "carb", "tinh bot", "chat beo", "chat xo",
+    "dinh duong", "thuc don", "giam can", "giam mo", "tang can", "tang co", "voc dang",
+    "tdee", "bmr", "bmi", "can nang", "chieu cao", "the hinh", "tap gym", "tap luyen",
+    "tap the duc", "lich tap", "bai tap", "workout", "cardio", "hiit", "yoga", "pilates",
+    "calisthenics", "fitness", "squat", "plank", "hit dat", "gap bung", "chay bo", "dot calo",
+    "dot mo", "eat clean", "keto", "low carb", "duong huyet", "tieu duong", "dai thao duong",
+    "acid uric", "huyet ap", "mo mau", "cholesterol", "tim mach", "da day", "trao nguoc",
+    "gan nhiem mo", "di ung", "pho bo", "bun bo", "bun cha", "bun rieu", "bun dau",
+    "com tam", "com rang", "banh mi", "banh cuon", "banh xeo", "goi cuon", "hu tieu",
+    "mi quang", "canh chua", "chao long", "thit kho", "uc ga", "ca hoi", "tom luoc",
+    "trung luoc", "dau phu", "dau hu", "khoai lang", "bong cai", "sup lo", "dua chuot",
+    "dua leo", "yen mach", "oatmeal", "sua chua", "trai cay", "bua sang", "bua trua",
+    "bua toi", "bua phu", "uong nuoc", "khau phan", "nutrilens", "bao nhieu calo",
+    "an gi", "nen an", "kieng gi", "benh gut", "benh gout",
+)
+
+_ALLERGY_AUDIT_KEYWORDS: Dict[str, tuple] = {
+    "SEAFOOD": ("tom ", "cua ", "ca hoi", "hai san", "muc ", "mam tom", "bun rieu", "bun mam", "canh chua", "goi cuon", "banh xeo", "banh khot"),
+    "PEANUT": ("dau phong", "lac rang", "bo dau phong"),
+    "EGG": ("trung ga", "trung luoc", "trung op la", "trung cut", "salad trung"),
+    "DAIRY": ("sua chua", "pho mai", "sua tuoi", "bo sua", "yogurt"),
+    "SOY": ("dau phu", "dau hu", "dau nanh", "tau hu"),
+    "GLUTEN": ("banh mi", "mi xao", "mi quang"),
+}
+
+_ALLERGY_LABELS_VI: Dict[str, str] = {
+    "SEAFOOD": "hải sản",
+    "PEANUT": "đậu phộng",
+    "EGG": "trứng",
+    "DAIRY": "sữa/chế phẩm từ sữa",
+    "SOY": "đậu nành",
+    "GLUTEN": "gluten",
+}
+
+_CAUTION_TERMS_FOLDED = (
+    "tranh", "kieng", "khong nen", "khong an", "di ung", "loai bo",
+    "canh bao", "han che", "thay the", "khong dung", "bo qua",
+)
+
+
 def _has_nutrition_signal(text_lower: str) -> bool:
+    folded = _fold_vi(text_lower)
     for kw in _NUTRITION_DOMAIN_KEYWORDS:
         if len(kw) <= 3:
             if re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", text_lower):
                 return True
         elif kw in text_lower:
+            return True
+    for kw_f in _NUTRITION_KEYWORDS_FOLDED:
+        if re.search(rf"(?<!\w){re.escape(kw_f)}(?!\w)", folded):
             return True
     return False
 
@@ -190,3 +245,72 @@ def sanitize_output_guardrails(reply: str) -> str:
         return truncated + "\n\nBạn có muốn mình giải thích kỹ hơn phần nào không?"
 
     return reply
+
+
+def audit_allergy_safety(
+    reply: str,
+    user_allergies: Optional[List[str]],
+    catalog: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """
+    Post-LLM clinical allergy safety verifier.
+    Checks whether the LLM reply mentions a food or ingredient associated with a
+    declared user allergy without nearby caution/avoidance phrasing.
+    If an unflagged mention is detected, appends an explicit clinical allergy notice.
+    """
+    if not reply or not user_allergies:
+        return reply
+
+    clean_allergies = [
+        a.strip().upper()
+        for a in user_allergies
+        if a and a.strip().upper() != "NONE"
+    ]
+    if not clean_allergies:
+        return reply
+
+    reply_folded = _fold_vi(reply)
+    # Build dynamic allergen terms from live DB catalog `allergenTags` as well
+    dynamic_terms: Dict[str, List[str]] = {a: list(_ALLERGY_AUDIT_KEYWORDS.get(a, ())) for a in clean_allergies}
+    for item in catalog or []:
+        raw_tags = item.get("allergenTags")
+        if not raw_tags:
+            continue
+        tags = (
+            [t.strip().upper() for t in raw_tags.split(",") if t.strip()]
+            if isinstance(raw_tags, str)
+            else [str(t).strip().upper() for t in raw_tags if t]
+        )
+        name_folded = _fold_vi(str(item.get("displayName") or "")).strip()
+        if len(name_folded) < 4:
+            continue
+        for a in clean_allergies:
+            if a in tags and name_folded not in dynamic_terms[a]:
+                dynamic_terms[a].append(name_folded)
+
+    triggered_allergies: List[str] = []
+    for allergy in clean_allergies:
+        for term in dynamic_terms.get(allergy, []):
+            idx = reply_folded.find(term)
+            if idx == -1:
+                continue
+            # Check a window around the mention for explicit avoidance / caution language
+            window_start = max(0, idx - 65)
+            window_end = min(len(reply_folded), idx + len(term) + 65)
+            window = reply_folded[window_start:window_end]
+            if not any(caution in window for caution in _CAUTION_TERMS_FOLDED):
+                triggered_allergies.append(allergy)
+                break
+
+    if not triggered_allergies:
+        return reply
+
+    labels_vn = ", ".join(_ALLERGY_LABELS_VI.get(a, a) for a in triggered_allergies)
+    logger.warning(f"🛡️ Post-LLM allergy audit flagged unguarded mention for allergies: {triggered_allergies}")
+    caution_block = (
+        f"\n\n⚠️ Lưu ý an toàn dị ứng: Hồ sơ của bạn có ghi nhận dị ứng **{labels_vn}**. "
+        f"Hãy kiểm tra kỹ thành phần và tuyệt đối tránh hoặc thay thế các món/nguyên liệu chứa {labels_vn} trước khi sử dụng nhé!"
+    )
+    if "lưu ý an toàn dị ứng" in reply.lower():
+        return reply
+    return reply + caution_block
