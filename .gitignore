@@ -39,6 +39,7 @@ debug_capture*/
 .env
 *.env
 .env.*
+!.env.example
 
 # Data preparation, augmentation & training scripts/notebooks
 augment_atomic_ingredients.py
