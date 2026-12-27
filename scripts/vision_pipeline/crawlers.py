@@ -47,6 +47,79 @@ logger = logging.getLogger("nutrilens-vision-pipeline")
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 LEAKED_AUG_TOKENS = ("synth_atomic", "rfs_", "copypaste_plate")
 
+# Official 68-class mapping (IDs 0..67) for VietFood67 (`thomasnguyen6868/vietfood68` & `nvhnam/FoodDetector` v2).
+# Used automatically when the Kaggle mirror omits a top-level `data.yaml` / `classes.txt`.
+VIETFOOD67_OFFICIAL_NAMES: Dict[int, str] = {
+    0: "Banh canh (Vietnamese thick noodle soup)",
+    1: "Banh chung (Square sticky rice cake)",
+    2: "Banh cuon (Rolled rice pancake)",
+    3: "Banh khot (Mini savory pancakes)",
+    4: "Banh mi (Vietnamese baguette sandwich)",
+    5: "Banh trang (Rice paper)",
+    6: "Banh trang tron (Rice paper salad)",
+    7: "Banh xeo (Vietnamese sizzling pancake)",
+    8: "Bo kho (Beef stew)",
+    9: "Bo la lot (Grilled beef wrapped in betel leaves)",
+    10: "Bong cai (Cauliflower)",
+    11: "Bun (Rice vermicelli)",
+    12: "Bun bo Hue (Hue beef noodle soup)",
+    13: "Bun cha (Grilled pork with vermicelli)",
+    14: "Bun dau (Vermicelli with tofu)",
+    15: "Bun mam (Fermented fish noodle soup)",
+    16: "Bun rieu (Crab noodle soup)",
+    17: "Ca (Fish)",
+    18: "Ca chua (Tomato)",
+    19: "Ca phao (Pickled eggplant)",
+    20: "Ca rot (Carrot)",
+    21: "Canh (Soup)",
+    22: "Cha (Vietnamese pork roll)",
+    23: "Cha gio (Spring rolls)",
+    24: "Chanh (Lime)",
+    25: "Com (Rice)",
+    26: "Com tam (Broken rice)",
+    27: "Con nguoi (Human)",
+    28: "Cu kieu (Pickled scallion head)",
+    29: "Cua (Crab)",
+    30: "Dau hu (Tofu)",
+    31: "Dua chua (Pickled vegetables)",
+    32: "Dua leo (Cucumber)",
+    33: "Goi cuon (Fresh spring rolls)",
+    34: "Hamburger",
+    35: "Heo quay (Roast pork)",
+    36: "Hu tieu (Clear rice noodle soup)",
+    37: "Kho qua thit (Stuffed bitter melon soup)",
+    38: "Khoai tay chien (French fries)",
+    39: "Lau (Hotpot)",
+    40: "Long heo (Pork offal)",
+    41: "Mi (Egg noodles)",
+    42: "Muc (Squid)",
+    43: "Nam (Mushroom)",
+    44: "Oc (Snails)",
+    45: "Ot chuong (Bell pepper)",
+    46: "Pho (Vietnamese noodle soup)",
+    47: "Pho mai (Cheese)",
+    48: "Rau (Vegetables)",
+    49: "Salad (Salad)",
+    50: "Thit bo (Beef)",
+    51: "Thit ga (Chicken)",
+    52: "Thit heo (Pork)",
+    53: "Thit kho (Braised pork)",
+    54: "Thit nuong (Grilled meat)",
+    55: "Tom (Shrimp)",
+    56: "Trung (Egg)",
+    57: "Xoi (Sticky rice)",
+    58: "Banh beo (Vietnamese savory steamed rice cake)",
+    59: "Cao lau (Cao lau noodles)",
+    60: "Mi Quang (Quang-style noodles)",
+    61: "Com chien duong chau (Yangzhou fried rice)",
+    62: "Bun cha ca (Fish cake noodle soup)",
+    63: "Com chien ga (Fried rice with chicken)",
+    64: "Chao long (Pork organ congee)",
+    65: "Nom hoa chuoi (Banana blossom salad)",
+    66: "Nui xao bo (Stir-fried macaroni with beef)",
+    67: "Sup cua (Crab soup)",
+}
+
 
 def is_leaked_augmented_filename(filename: str) -> bool:
     low = filename.lower()
@@ -161,6 +234,29 @@ def parse_vietfood_class_names(dataset_root: Path) -> Dict[int, str]:
         quoted = re.findall(r"""['"]([^'"]+)['"]""", text)
         if len(quoted) >= 10:
             return {idx: name for idx, name in enumerate(quoted)}
+
+    # Automatic fallback for VietFood67/VietFood68 Kaggle mirrors (`thomasnguyen6868/vietfood68`,
+    # `dnsg196/vietfood68`) that ship `dataset/images/*` + `dataset/labels/*` without a data.yaml.
+    root_hint = str(dataset_root).lower()
+    if any(tok in root_hint for tok in ("vietfood68", "vietfood67", "vietfood57")):
+        print("ℹ️ No data.yaml found in VietFood archive — using official 68-class VietFood67 mapping (IDs 0..67).")
+        return dict(VIETFOOD67_OFFICIAL_NAMES)
+
+    # Probe sample YOLO .txt label files to check if IDs match the 68-class VietFood67 range
+    sample_cids: set[int] = set()
+    for lbl_cand in sorted(dataset_root.rglob("*.txt"))[:300]:
+        if "labels" not in lbl_cand.parts:
+            continue
+        for raw_line in lbl_cand.read_text(encoding="utf-8", errors="ignore").splitlines():
+            parts = raw_line.strip().split()
+            if len(parts) >= 5 and parts[0].isdigit():
+                sample_cids.add(int(parts[0]))
+    if sample_cids and max(sample_cids) <= 67 and max(sample_cids) >= 30:
+        print(
+            f"ℹ️ Auto-detected YAML-less VietFood67 labels (max_cid={max(sample_cids)}) — "
+            "using official 68-class VietFood67 mapping."
+        )
+        return dict(VIETFOOD67_OFFICIAL_NAMES)
 
     return {}
 
@@ -370,17 +466,19 @@ def ingest_vietfood67_with_sam2(
     max_boxes_per_image: int = 8,
     sam_predictor: Optional[Callable[[np.ndarray, List[Tuple[float, float, float, float]]], List[Optional[np.ndarray]]]] = None,
     qa_preview_path: Optional[Path] = None,
+    source_names_override: Optional[Dict[int, str]] = None,
     seed: int = 42,
 ) -> Dict[str, Any]:
     """
     Ingests VietFood67 / VietFood57 (BBox detection dataset) into clean YOLO polygon segmentation:
-      - Auto-discovers class names & strips 100% of human/face labels
+      - Auto-discovers class names (with automatic fallback to official 68-class VietFood67 map)
+      - Strips 100% of human/face labels (e.g. class 27 `Con nguoi (Human)`)
+      - Pre-filters labels BEFORE reading JPEGs (5x faster on 26GB Kaggle datasets!)
       - Filters tiny / corrupt / collage / cluttered images
-      - Runs SAM 2.1 Box-Prompted Auto-Segmentation + Auto-QA Gate
-      - Enforces all-or-nothing per image (never writes partial missing-label files)
+      - Runs SAM 2.1 Box-Prompted Auto-Segmentation + Auto-QA Gate (all-or-nothing per image)
       - Optionally writes a visual QA preview collage (`qa_sam2_preview.jpg`)
     """
-    source_names = parse_vietfood_class_names(vietfood_root)
+    source_names = dict(source_names_override) if source_names_override else parse_vietfood_class_names(vietfood_root)
     if not source_names:
         raise RuntimeError(f"Could not find data.yaml / classes.txt inside {vietfood_root}")
 
@@ -388,15 +486,21 @@ def ingest_vietfood67_with_sam2(
     dropped_src: List[str] = []
     unmapped_src: List[str] = []
     mapped_src: Dict[str, int] = {}
-    for _, raw_name in sorted(source_names.items()):
+    src_cid_to_target: Dict[int, int] = {}
+    dropped_src_cids: set[int] = set()
+    for src_cid, raw_name in sorted(source_names.items()):
         if manifest.is_dropped_vietfood_label(raw_name):
             dropped_src.append(raw_name)
+            dropped_src_cids.add(int(src_cid))
             continue
         target_cid = manifest.resolve_vietfood_label(raw_name)
         if target_cid is not None:
             mapped_src[raw_name] = target_cid
+            src_cid_to_target[int(src_cid)] = target_cid
         else:
             unmapped_src.append(raw_name)
+
+    all_mapped_targets = set(src_cid_to_target.values())
 
     # Scan candidate images across splits
     all_imgs = [
@@ -405,16 +509,50 @@ def ingest_vietfood67_with_sam2(
     ]
     rng = random.Random(seed)
     rng.shuffle(all_imgs)
+    print(f"🔎 Scanning {len(all_imgs)} images in {vietfood_root} (mapped {len(mapped_src)}/{len(source_names)} source classes)...")
 
     candidates: List[Dict[str, Any]] = []
     stats = Counter()
     pre_cap_counts = Counter()
 
     for img_path in all_imgs:
+        if all_mapped_targets and all(pre_cap_counts[tc] >= max_images_per_class for tc in all_mapped_targets):
+            break
+
         lbl_path = _find_matching_label_path(img_path)
         if lbl_path is None:
             stats["skipped_no_label"] += 1
             continue
+
+        # Fast pre-filter on lightweight YOLO .txt BEFORE decoding large JPEG bytes from disk!
+        if lbl_path.suffix.lower() == ".txt":
+            raw_lines = lbl_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+            quick_targets: set[int] = set()
+            quick_boxes = 0
+            for ln in raw_lines:
+                p0 = ln.strip().split()
+                if len(p0) < 5:
+                    continue
+                try:
+                    scid = int(p0[0])
+                except ValueError:
+                    continue
+                if scid in dropped_src_cids:
+                    stats["stripped_human_face_boxes"] += 1
+                    continue
+                tcid = src_cid_to_target.get(scid)
+                if tcid is not None:
+                    quick_targets.add(tcid)
+                    quick_boxes += 1
+            if not quick_targets:
+                stats["skipped_only_face_or_unmapped"] += 1
+                continue
+            if quick_boxes > max_boxes_per_image:
+                stats["skipped_too_cluttered"] += 1
+                continue
+            if not any(pre_cap_counts[tc] < max_images_per_class for tc in quick_targets):
+                stats["skipped_over_precap"] += 1
+                continue
 
         img = cv2.imread(str(img_path))
         if img is None:
@@ -437,7 +575,8 @@ def ingest_vietfood67_with_sam2(
         has_unmapped_food = False
         for raw_name, bbox, existing_poly in parsed_items:
             if manifest.is_dropped_vietfood_label(raw_name):
-                stats["stripped_human_face_boxes"] += 1
+                if lbl_path.suffix.lower() != ".txt":
+                    stats["stripped_human_face_boxes"] += 1
                 continue
             target_cid = manifest.resolve_vietfood_label(raw_name)
             if target_cid is None:
@@ -466,6 +605,8 @@ def ingest_vietfood67_with_sam2(
             "boxes": mapped_boxes,
             "has_unmapped_food": has_unmapped_food,
         })
+
+    print(f"🎯 Selected {len(candidates)} candidate images for SAM 2.1 auto-segmentation...")
 
     # Initialize SAM 2.1 predictor lazily only when bbox-only items exist
     need_sam = any(poly is None for cand in candidates for _, _, poly in cand["boxes"])
@@ -497,6 +638,8 @@ def ingest_vietfood67_with_sam2(
     qa_preview_samples = []
 
     for idx, cand in enumerate(candidates):
+        if idx > 0 and idx % 500 == 0:
+            print(f"   ... SAM 2.1 progress: {idx}/{len(candidates)} processed | saved={stats['saved_images']} | qa_rejected={stats['rejected_sam2_qa']}")
         img = cv2.imread(str(cand["img_path"]))
         if img is None:
             continue

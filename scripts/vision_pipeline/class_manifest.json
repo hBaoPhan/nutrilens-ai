@@ -120,7 +120,7 @@
       "category": "Lunch",
       "shapePrior": [3.8, 0.75, 0.92],
       "nutrition": {"densityGPerCm3": 1.05, "servingVolumeCm3": 286, "servingWeightG": 300, "kcalPer100g": 195.0, "proteinPer100g": 8.5, "carbPer100g": 26.0, "fatPer100g": 6.8},
-      "vietfoodAliases": ["com rang", "com chien", "com chien duong chau", "fried rice"]
+      "vietfoodAliases": ["com rang", "com chien", "com chien duong chau", "com chien ga", "fried rice"]
     },
     {
       "id": 11,
@@ -334,13 +334,13 @@
     },
     {
       "id": 32,
-      "foodCode": "BANH_BOT_LOC",
-      "displayNameVi": "Bánh Bột Lọc Nhân Tôm Thịt",
+      "foodCode": "BUN_CHA_CA",
+      "displayNameVi": "Bún Chả Cá Nha Trang / Đà Nẵng",
       "foodType": "COMPOSITE_DISH",
-      "category": "Snack",
-      "shapePrior": [2.2, 0.78, 0.92],
-      "nutrition": {"densityGPerCm3": 1.02, "servingVolumeCm3": 176, "servingWeightG": 180, "kcalPer100g": 168.0, "proteinPer100g": 5.5, "carbPer100g": 29.5, "fatPer100g": 3.1},
-      "vietfoodAliases": ["banh bot loc"]
+      "category": "Breakfast",
+      "shapePrior": [5.4, 0.78, 0.82],
+      "nutrition": {"densityGPerCm3": 1.02, "servingVolumeCm3": 422, "servingWeightG": 430, "kcalPer100g": 114.0, "proteinPer100g": 7.6, "carbPer100g": 14.5, "fatPer100g": 2.8},
+      "vietfoodAliases": ["bun cha ca", "fish cake noodle soup"]
     },
     {
       "id": 33,
