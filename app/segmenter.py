@@ -7,7 +7,7 @@ from app.schemas import SegmentedFoodItem
 
 logger = logging.getLogger("nutrilens-ai")
 
-# Atomic ingredients & fruit/yogurt classes (smaller objects -> lower calibrated confidence threshold)
+# Atomic ingredients, Eat Clean & fruit/yogurt classes (24 classes -> lower calibrated confidence threshold)
 ATOMIC_AND_FRUIT_CODES = frozenset({
     "BOILED_EGG",
     "CARROT",
@@ -25,6 +25,15 @@ ATOMIC_AND_FRUIT_CODES = frozenset({
     "COCONUT",
     "SUA_CHUA",
     "WATERMELON",
+    # 8 New Core Eat Clean Atomic Ingredients (VietFood67 + FoodSeg103 v2)
+    "AVOCADO",
+    "SALMON_FILLET",
+    "BEEF_LEAN",
+    "SALAD_GREENS",
+    "CHERRY_TOMATO",
+    "CORN_BOILED",
+    "MUSHROOM",
+    "OATMEAL_BOWL",
 })
 
 # Standardized mapping from YOLO class labels to canonical NutriLens food codes
@@ -61,13 +70,43 @@ FOOD_MAPPING = {
     "COM_RANG": "COM_RANG",
     "GOI_CUON": "GOI_CUON",
     "XOI": "XOI",
+    # 20 New Vietnamese Composite Dishes (VietFood67 v2)
+    "BANH_CANH": "BANH_CANH",
+    "BANH_CHUNG": "BANH_CHUNG",
+    "BANH_KHOT": "BANH_KHOT",
+    "BANH_TRANG_TRON": "BANH_TRANG_TRON",
+    "BANH_XEO": "BANH_XEO",
+    "BO_KHO": "BO_KHO",
+    "BO_LA_LOT": "BO_LA_LOT",
+    "BUN_MAM": "BUN_MAM",
+    "BUN_RIEU": "BUN_RIEU",
+    "CANH_CHUA": "CANH_CHUA",
+    "CHA_GIO": "CHA_GIO",
+    "HEO_QUAY": "HEO_QUAY",
+    "HU_TIEU": "HU_TIEU",
+    "KHO_QUA_THIT": "KHO_QUA_THIT",
+    "LAU": "LAU",
+    "MI_XAO": "MI_XAO",
+    "THIT_KHO": "THIT_KHO",
+    "BANH_BEO": "BANH_BEO",
+    "BUN_CHA_CA": "BUN_CHA_CA",
+    "MI_QUANG": "MI_QUANG",
+    # 8 New Eat Clean Atomic Ingredients (v2)
+    "AVOCADO": "AVOCADO",
+    "SALMON_FILLET": "SALMON_FILLET",
+    "BEEF_LEAN": "BEEF_LEAN",
+    "SALAD_GREENS": "SALAD_GREENS",
+    "CHERRY_TOMATO": "CHERRY_TOMATO",
+    "CORN_BOILED": "CORN_BOILED",
+    "MUSHROOM": "MUSHROOM",
+    "OATMEAL_BOWL": "OATMEAL_BOWL",
     "SALAD_EGG": "SALAD_EGG",
-    "SALMON_STEAK": "SALMON_STEAK",
-    "GRILLED_CHICKEN_BREAST": "GRILLED_CHICKEN_BREAST",
-    "CHICKEN_SALAD": "CHICKEN_SALAD",
-    "CANH_CHUA_CA_HOI": "CANH_CHUA_CA_HOI",
-    "BEEF_QUINOA_BOWL": "BEEF_QUINOA_BOWL",
-    "OATMEAL_BERRY": "OATMEAL_BERRY",
+    "SALMON_STEAK": "SALMON_FILLET",
+    "GRILLED_CHICKEN_BREAST": "CHICKEN_BREAST",
+    "CHICKEN_SALAD": "SALAD_GREENS",
+    "CANH_CHUA_CA_HOI": "CANH_CHUA",
+    "BEEF_QUINOA_BOWL": "BEEF_LEAN",
+    "OATMEAL_BERRY": "OATMEAL_BOWL",
 
     # Atomic Food Ingredients
     "BOILED_EGG": "BOILED_EGG",

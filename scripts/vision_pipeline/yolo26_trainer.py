@@ -92,6 +92,74 @@ class PositiveFocalCrossGroupBCE(nn.Module):
         return raw_bce * weight_map
 
 
+def _apply_bce_to_criterion(
+    crit: Any,
+    class_weights: List[float],
+    composite_end_id: int,
+    focal_gamma: float,
+    cross_group_neg_weight: float,
+    patched_names: List[str],
+) -> Any:
+    if crit is None:
+        return crit
+    if hasattr(crit, "class_weights"):
+        crit.class_weights = None
+    if hasattr(crit, "bce"):
+        crit.bce = PositiveFocalCrossGroupBCE(
+            class_weights=class_weights,
+            focal_gamma=focal_gamma,
+            composite_end_id=composite_end_id,
+            cross_group_neg_weight=cross_group_neg_weight,
+        )
+        patched_names.append(type(crit).__name__)
+    for sub in ("one2many", "one2one"):
+        sub_crit = getattr(crit, sub, None)
+        if sub_crit is not None:
+            _apply_bce_to_criterion(
+                sub_crit,
+                class_weights,
+                composite_end_id,
+                focal_gamma,
+                cross_group_neg_weight,
+                patched_names,
+            )
+    return crit
+
+
+class PatchedCriterionInit:
+    """Top-level picklable callable wrapper replacing `model.init_criterion` safely for torch.save."""
+
+    def __init__(
+        self,
+        orig_init: Any,
+        class_weights: List[float],
+        composite_end_id: int,
+        focal_gamma: float,
+        cross_group_neg_weight: float,
+    ) -> None:
+        self.orig_init = orig_init
+        self.class_weights = list(class_weights)
+        self.composite_end_id = int(composite_end_id)
+        self.focal_gamma = float(focal_gamma)
+        self.cross_group_neg_weight = float(cross_group_neg_weight)
+
+    def __call__(self) -> Any:
+        names: List[str] = []
+        crit = _apply_bce_to_criterion(
+            self.orig_init(),
+            self.class_weights,
+            self.composite_end_id,
+            self.focal_gamma,
+            self.cross_group_neg_weight,
+            names,
+        )
+        print(
+            f"✨ YOLO26 E2E Loss Patched ({len(names)} BCE head(s): {names}) | "
+            f"composite_end={self.composite_end_id}, gamma={self.focal_gamma}, cross_neg={self.cross_group_neg_weight}"
+        )
+        return crit
+
+
 def patch_yolo26_loss(
     model: Any,
     class_weights: List[float],
@@ -99,44 +167,29 @@ def patch_yolo26_loss(
     focal_gamma: float = 1.5,
     cross_group_neg_weight: float = 0.05,
 ) -> None:
-    """Patches BCE across BOTH `one2many` and `one2one` branches of YOLO26 E2ELoss."""
+    """Patches BCE across BOTH `one2many` and `one2one` branches of YOLO26 E2ELoss (pickle-safe)."""
     if hasattr(model, "class_weights"):
         model.class_weights = None
 
-    def _apply_crit(crit: Any, patched_names: List[str]) -> Any:
-        if crit is None:
-            return crit
-        if hasattr(crit, "class_weights"):
-            crit.class_weights = None
-        if hasattr(crit, "bce"):
-            crit.bce = PositiveFocalCrossGroupBCE(
-                class_weights=class_weights,
-                focal_gamma=focal_gamma,
-                composite_end_id=composite_end_id,
-                cross_group_neg_weight=cross_group_neg_weight,
-            )
-            patched_names.append(type(crit).__name__)
-        for sub in ("one2many", "one2one"):
-            sub_crit = getattr(crit, sub, None)
-            if sub_crit is not None:
-                _apply_crit(sub_crit, patched_names)
-        return crit
-
     if getattr(model, "criterion", None) is not None:
-        _apply_crit(model.criterion, [])
+        _apply_bce_to_criterion(
+            model.criterion,
+            class_weights,
+            composite_end_id,
+            focal_gamma,
+            cross_group_neg_weight,
+            [],
+        )
 
     orig_init = getattr(model, "init_criterion", None)
-    if callable(orig_init) and not getattr(model, "_nutrilens_loss_patched", False):
-        def _wrapped_init():
-            names: List[str] = []
-            c = _apply_crit(orig_init(), names)
-            print(
-                f"✨ YOLO26 E2E Loss Patched ({len(names)} BCE head(s): {names}) | "
-                f"composite_end={composite_end_id}, gamma={focal_gamma}, cross_neg={cross_group_neg_weight}"
-            )
-            return c
-
-        model.init_criterion = _wrapped_init
+    if callable(orig_init) and not isinstance(orig_init, PatchedCriterionInit):
+        model.init_criterion = PatchedCriterionInit(
+            orig_init=orig_init,
+            class_weights=class_weights,
+            composite_end_id=composite_end_id,
+            focal_gamma=focal_gamma,
+            cross_group_neg_weight=cross_group_neg_weight,
+        )
         model._nutrilens_loss_patched = True
 
 
@@ -211,6 +264,30 @@ def build_balanced_trainer_class():
                 pin_memory=True,
                 collate_fn=getattr(dataset, "collate_fn", None),
             )
+
+        def save_model(self):
+            """
+            Temporarily strips custom training loss hooks before Ultralytics deepcopy + torch.save
+            so every saved `last.pt` / `best.pt` is a 100% clean, pickle-safe vanilla checkpoint.
+            """
+            detached: List[Tuple[Any, Dict[str, Any]]] = []
+            for target_obj in (
+                getattr(self, "model", None),
+                getattr(getattr(self, "ema", None), "ema", None),
+            ):
+                if target_obj is None or not hasattr(target_obj, "__dict__"):
+                    continue
+                saved_attrs: Dict[str, Any] = {}
+                for attr in ("init_criterion", "criterion", "_nutrilens_loss_patched", "class_weights"):
+                    if attr in target_obj.__dict__:
+                        saved_attrs[attr] = target_obj.__dict__.pop(attr)
+                if saved_attrs:
+                    detached.append((target_obj, saved_attrs))
+            try:
+                return super().save_model()
+            finally:
+                for target_obj, saved_attrs in detached:
+                    target_obj.__dict__.update(saved_attrs)
 
     return BalancedYolo26SegTrainer
 

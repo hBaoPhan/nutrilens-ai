@@ -50,8 +50,12 @@ _NUTRITION_DOMAIN_KEYWORDS = (
     "đường huyết", "tiểu đường", "đái tháo đường", "gút", "gout", "acid uric", "huyết áp",
     "mỡ máu", "cholesterol", "tim mạch", "dạ dày", "gan nhiễm mỡ", "thận", "dị ứng",
     "phở", "bún", "cơm", "bánh mì", "bánh cuốn", "bánh giò", "cháo", "xôi", "gỏi cuốn",
+    "bánh canh", "bánh chưng", "bánh khọt", "bánh tráng", "bánh xèo", "bánh bèo", "bò kho",
+    "bò lá lốt", "bún riêu", "bún mắm", "bún chả cá", "canh chua", "chả giò", "nem rán",
+    "heo quay", "hủ tiếu", "khổ qua", "lẩu", "mì xào", "mì quảng", "thịt kho",
     "ức gà", "trứng", "cá hồi", "tôm", "đậu phụ", "thịt", "rau", "cà rốt", "súp lơ",
     "bông cải", "dưa chuột", "dưa leo", "khoai lang", "cam", "chuối", "táo", "dừa",
+    "bơ sáp", "trái bơ", "xà lách", "salad", "cà chua", "bắp", "ngô", "nấm", "yến mạch", "oatmeal",
     "sữa chua", "dưa hấu", "trái cây", "hoa quả", "sữa", "cà phê", "trà", "nhật ký",
     "quét ar", "nutrilens", "thể tích", "khẩu phần", "béo phì", "thừa cân", "thiếu cân",
     "sức khỏe", "ngủ", "tiêu hóa", "no lâu", "đói", "thèm ăn", "sáng", "trưa", "tối", "phụ"
