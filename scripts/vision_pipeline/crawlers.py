@@ -283,9 +283,14 @@ def parse_yolo_or_voc_boxes(
 
 
 def _find_matching_label_path(img_path: Path) -> Optional[Path]:
-    """Locates a YOLO .txt or Pascal VOC .xml label matching an image path."""
+    """
+    Locates a YOLO .txt or Pascal VOC .xml label matching an image path.
+    Supports both standard YOLO directory layouts:
+      - Layout 1 (Roboflow):    <split>/images/<stem>.jpg  -> <split>/labels/<stem>.txt
+      - Layout 2 (Ultralytics): images/<split>/<stem>.jpg  -> labels/<split>/<stem>.txt
+    """
     parent = img_path.parent
-    candidates = [
+    candidates: List[Path] = [
         img_path.with_suffix(".txt"),
         img_path.with_suffix(".xml"),
     ]
@@ -296,6 +301,19 @@ def _find_matching_label_path(img_path: Path) -> Optional[Path]:
             lbl_dir / f"{img_path.stem}.txt",
             ann_dir / f"{img_path.stem}.xml",
         ])
+
+    # Layout 2 (VietFood67 on Kaggle): .../images/<split>/<stem>.jpg -> .../labels/<split>/<stem>.txt
+    parts = list(img_path.parts)
+    for idx in range(len(parts) - 2, -1, -1):
+        if parts[idx].lower() == "images":
+            lbl_parts = list(parts)
+            lbl_parts[idx] = "labels"
+            candidates.append(Path(*lbl_parts).with_suffix(".txt"))
+            ann_parts = list(parts)
+            ann_parts[idx] = "annotations"
+            candidates.append(Path(*ann_parts).with_suffix(".xml"))
+            break
+
     for cand in candidates:
         if cand.is_file():
             return cand
