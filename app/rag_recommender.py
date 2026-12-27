@@ -116,11 +116,28 @@ class NutriLensRAGRecommender:
     }
 
     _ALLERGEN_KEYWORDS = {
-        "SEAFOOD": ("shrimp", "tôm", "cua", "crab", "fish", "cá", "salmon", "squid", "mực", "seafood", "hải sản"),
+        "SEAFOOD": ("shrimp", "tôm", "cua", "crab", "fish", "cá", "salmon", "squid", "mực", "seafood", "hải sản", "mắm tôm", "mắm cá"),
         "PEANUT": ("peanut", "đậu phộng", "lạc"),
         "EGG": ("egg", "trứng"),
-        "DAIRY": ("milk", "sữa", "cheese", "phô mai", "yogurt", "bơ", "butter"),
+        "DAIRY": ("milk", "sữa", "cheese", "phô mai", "yogurt", "butter"),
         "SOY": ("soy", "đậu nành", "tofu", "đậu phụ", "đậu hũ"),
+    }
+
+    _ALLERGEN_CODES = {
+        "SEAFOOD": frozenset({
+            "SHRIMP_BOILED", "GOI_CUON", "BUN_BO_HUE", "BUN_DAU_MAM_TOM",
+            "SALMON_FILLET", "SALMON_STEAK", "CANH_CHUA", "CANH_CHUA_CA_HOI",
+            "BANH_CANH", "BANH_KHOT", "BANH_TRANG_TRON", "BANH_XEO",
+            "BUN_MAM", "BUN_RIEU", "CHA_GIO", "HU_TIEU", "LAU",
+            "BANH_BEO", "BUN_CHA_CA", "MI_QUANG",
+        }),
+        "PEANUT": frozenset({"BUN_THIT_NUONG", "GOI_CUON", "BANH_TRANG_TRON", "BO_LA_LOT", "MI_QUANG"}),
+        "EGG": frozenset({
+            "BOILED_EGG", "SALAD_EGG", "COM_TAM", "COM_RANG", "BANH_MI",
+            "BANH_TRANG_TRON", "CHA_GIO", "HU_TIEU", "MI_XAO", "THIT_KHO", "MI_QUANG",
+        }),
+        "DAIRY": frozenset({"SUA_CHUA", "BANH_MI"}),
+        "SOY": frozenset({"TOFU_STEAMED", "BUN_DAU_MAM_TOM", "BUN_RIEU"}),
     }
 
     @classmethod
@@ -167,9 +184,13 @@ class NutriLensRAGRecommender:
 
         safe: List[CandidateFoodDTO] = []
         for c in candidates:
+            code_up = (c.foodCode or "").strip().upper()
             text = f"{c.foodCode} {c.displayName}".lower()
             is_allergen = False
             for allergy in allergies:
+                if code_up in cls._ALLERGEN_CODES.get(allergy, frozenset()):
+                    is_allergen = True
+                    break
                 keywords = cls._ALLERGEN_KEYWORDS.get(allergy, (allergy.lower(),))
                 if any(kw in text for kw in keywords):
                     is_allergen = True

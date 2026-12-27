@@ -96,31 +96,52 @@ _ALLERGY_LABELS_VN = {
 # Maps allergy codes to canonical food codes & Vietnamese name keywords that MUST be excluded from DB recommendations
 _ALLERGY_FOOD_EXCLUSIONS: Dict[str, Dict[str, Any]] = {
     "SEAFOOD": {
-        "codes": {"SHRIMP_BOILED", "GOI_CUON", "BUN_DAU_MAM_TOM", "SALMON_STEAK", "CANH_CHUA_CA_HOI"},
-        "keywords": ("tôm", "cua", "cá", "hải sản", "mực", "mắm tôm"),
+        "codes": {
+            "SHRIMP_BOILED", "GOI_CUON", "BUN_BO_HUE", "BUN_DAU_MAM_TOM",
+            "SALMON_STEAK", "SALMON_FILLET", "CANH_CHUA_CA_HOI", "CANH_CHUA",
+            "BANH_CANH", "BANH_KHOT", "BANH_TRANG_TRON", "BANH_XEO",
+            "BUN_MAM", "BUN_RIEU", "CHA_GIO", "HU_TIEU", "LAU",
+            "BANH_BEO", "BUN_CHA_CA", "MI_QUANG",
+        },
+        "keywords": ("tôm", "cua", "cá", "hải sản", "mực", "mắm tôm", "mắm cá"),
     },
     "PEANUT": {
-        "codes": {"BUN_THIT_NUONG"},
+        "codes": {"BUN_THIT_NUONG", "GOI_CUON", "BANH_TRANG_TRON", "BO_LA_LOT", "MI_QUANG"},
         "keywords": ("đậu phộng", "lạc", "bơ đậu phộng"),
     },
     "EGG": {
-        "codes": {"BOILED_EGG", "SALAD_EGG", "COM_TAM"},
+        "codes": {
+            "BOILED_EGG", "SALAD_EGG", "COM_TAM", "COM_RANG", "BANH_MI",
+            "BANH_TRANG_TRON", "CHA_GIO", "HU_TIEU", "MI_XAO", "THIT_KHO", "MI_QUANG",
+        },
         "keywords": ("trứng",),
     },
     "DAIRY": {
-        "codes": {"SUA_CHUA"},
+        "codes": {"SUA_CHUA", "BANH_MI"},
         "keywords": ("sữa", "yogurt", "phô mai", "kem"),
     },
     "SOY": {
-        "codes": {"TOFU_STEAMED", "BUN_DAU_MAM_TOM"},
+        "codes": {"TOFU_STEAMED", "BUN_DAU_MAM_TOM", "BUN_RIEU"},
         "keywords": ("đậu phụ", "đậu hũ", "đậu nành", "tàu hũ"),
     },
 }
 
 
-def _is_food_excluded_by_allergies(food_code: str, display_name: str, allergies: List[str]) -> bool:
+def _is_food_excluded_by_allergies(
+    food_code: str,
+    display_name: str,
+    allergies: List[str],
+    allergen_tags: Optional[Any] = None,
+) -> bool:
     if not allergies:
         return False
+    # 1. Primary check: DB-driven allergen_tags (covers all 58 classes + Admin Discovery Flywheel foods)
+    db_tags = set(_parse_code_csv(allergen_tags))
+    if db_tags:
+        for allergy in allergies:
+            if allergy.strip().upper() in db_tags:
+                return True
+    # 2. Defense-in-depth fallback: canonical codes & Vietnamese keywords
     code_up = (food_code or "").strip().upper()
     name_low = (display_name or "").strip().lower()
     for allergy in allergies:
@@ -312,6 +333,8 @@ class ChatbotRAGEngine:
                                     "foodCode": code,
                                     "displayName": name,
                                     "category": item.get("category") or "Meal",
+                                    "foodType": item.get("foodType") or "COMPOSITE_DISH",
+                                    "allergenTags": item.get("allergenTags"),
                                     "servingWeightG": serving_g,
                                     "servingKcal": round(kcal_100 * serving_g / 100.0),
                                     "servingProteinG": round(prot_100 * serving_g / 100.0, 1),
@@ -337,7 +360,7 @@ class ChatbotRAGEngine:
         for item in catalog:
             code = item.get("foodCode", "")
             name = item.get("displayName", code)
-            if _is_food_excluded_by_allergies(code, name, allergies):
+            if _is_food_excluded_by_allergies(code, name, allergies, allergen_tags=item.get("allergenTags")):
                 excluded_names.append(name)
                 continue
             serving_g = float(item.get("servingWeightG", 100.0))
