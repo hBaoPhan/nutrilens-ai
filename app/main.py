@@ -556,8 +556,9 @@ async def suggest_meal_rag(request: RAGRecommendationRequest):
     top_dish = result.recommendedDishes[0].displayName if result.recommendedDishes else "None"
     advice_one_line = " ".join((result.aiReasoningSummary or "").split())
     logger.info(
-        "[RAG-RECOMMENDER][%s] Món: %s | Lời khuyên: %s",
+        "[RAG-RECOMMENDER][%s][%s] Món: %s | Lời khuyên: %s",
         result.modelSource,
+        result.recommendationType,
         top_dish,
         advice_one_line,
     )

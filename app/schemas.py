@@ -156,12 +156,17 @@ class UserContextDTO(BaseModel):
     dailyCalorieGoal: int = 2000
     todayConsumedKcal: float = 0.0
     remainingKcalToday: float = 2000.0
+    todayConsumedProteinG: float = 0.0
+    todayConsumedCarbG: float = 0.0
+    todayConsumedFatG: float = 0.0
+    dailyProteinTargetG: Optional[float] = None
     targetMealType: str = "DINNER"
     targetMealKcal: float = 600.0
     targetMealProteinG: float = 25.0
-    alreadyEatenFoods: List[str] = []
-    healthConditions: List[str] = []
-    allergies: List[str] = []
+    alreadyEatenFoods: List[str] = Field(default_factory=list)
+    recentMealNames: List[str] = Field(default_factory=list)
+    healthConditions: List[str] = Field(default_factory=list)
+    allergies: List[str] = Field(default_factory=list)
 
 class CandidateFoodDTO(BaseModel):
     foodCode: str
@@ -174,6 +179,8 @@ class CandidateFoodDTO(BaseModel):
     proteinPer100g: float = 5.0
     carbPer100g: float = 10.0
     fatPer100g: float = 2.0
+    allergenTags: List[str] = Field(default_factory=list)
+    conditionRisks: List[str] = Field(default_factory=list)
     emoji: Optional[str] = "🍲"
     iconType: Optional[str] = "salad"
     iconBgColor: Optional[str] = "#FFEFE6"
@@ -209,7 +216,10 @@ class RAGRecommendationResponse(BaseModel):
     remainingKcalToday: float
     aiReasoningSummary: str
     modelSource: str = "AI_RAG_CLINICAL_SYNTHESIZER"
-    recommendedDishes: List[RAGRecommendedDish]
+    recommendationType: str = "SINGLE_DISH"
+    recommendedDishes: List[RAGRecommendedDish] = Field(default_factory=list)
+    comboItems: List[RAGRecommendedDish] = Field(default_factory=list)
+    clinicalWarnings: List[str] = Field(default_factory=list)
 
 
 # ==============================================================================
