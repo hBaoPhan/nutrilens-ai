@@ -15,8 +15,9 @@ dataset_balanced/
 _tmp_rebalance_src/
 runs/
 
-# Model weights & checkpoints
-weights/
+# Model weights & checkpoints (keep directory placeholder for CI Docker builds)
+weights/*
+!weights/.gitkeep
 *.pt
 *.pth
 *.onnx

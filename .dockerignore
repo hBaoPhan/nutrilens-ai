@@ -1,4 +1,4 @@
-# Exclude datasets, local virtualenvs, training artifacts, and backup weights
+# Exclude datasets, local virtualenvs, training scripts, and historical weight checkpoints
 .git
 .gitignore
 .idea
@@ -11,20 +11,31 @@ __pycache__
 .env
 .env.*
 !.env.example
+ai-service
 dataset
 dataset_balanced
-dataset.zip
+*.zip
 runs
+scripts
 debug_captures
 app/debug_captures
 tests
 *.ipynb
+*.jpg
+*.jpeg
+*.png
 train_*.py
 augment_*.py
 rebalance_*.py
 fetch_*.py
 package_*.py
-weights/*legacy*
-weights/*backup*
-weights/h.pt
 README.md
+
+# Keep ONLY active production inference weights in the Docker build context
+weights/*
+!weights/.gitkeep
+!weights/yolov8_vietfood_seg.pt
+!weights/yolo26_vietfood_seg.pt
+!weights/yolo26s_vietfood_seg.pt
+!weights/depth_anything_v2_vits.onnx
+!weights/class_thresholds.json
