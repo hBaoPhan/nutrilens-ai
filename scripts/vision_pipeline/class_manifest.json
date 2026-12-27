@@ -1,0 +1,645 @@
+{
+  "version": "2.0.0",
+  "profile": "curated_58_vietfood67_eatclean",
+  "description": "Single Source of Truth for AR-NutriLens YOLO26s-seg 58-class Hybrid Taxonomy: 34 Vietnamese Composite Dishes (IDs 0-33, whole-bowl/dish AR 3D estimation) + 24 Atomic / Eat Clean / Fruit & Dairy classes (IDs 34-57, per-item AR 3D plate decomposition).",
+  "compositeEndId": 34,
+  "dropVietfoodLabels": [
+    "con nguoi",
+    "human",
+    "human face",
+    "face",
+    "person",
+    "people"
+  ],
+  "classes": [
+    {
+      "id": 0,
+      "foodCode": "BANH_CUON",
+      "displayNameVi": "Bánh Cuốn Nóng Thịt Mộc Nhĩ",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Breakfast",
+      "shapePrior": [2.2, 0.82, 0.94],
+      "nutrition": {"densityGPerCm3": 0.95, "servingVolumeCm3": 210, "servingWeightG": 200, "kcalPer100g": 175.0, "proteinPer100g": 5.5, "carbPer100g": 30.0, "fatPer100g": 3.5},
+      "vietfoodAliases": ["banh cuon", "steamed rice rolls", "rolled rice pancake"]
+    },
+    {
+      "id": 1,
+      "foodCode": "BANH_GIO",
+      "displayNameVi": "Bánh Giò Nóng Thịt Băm",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Breakfast",
+      "shapePrior": [4.5, 0.52, 0.90],
+      "nutrition": {"densityGPerCm3": 1.05, "servingVolumeCm3": 143, "servingWeightG": 150, "kcalPer100g": 210.0, "proteinPer100g": 8.0, "carbPer100g": 25.0, "fatPer100g": 8.5},
+      "vietfoodAliases": ["banh gio", "vietnamese pyramid rice dumpling"]
+    },
+    {
+      "id": 2,
+      "foodCode": "BANH_MI",
+      "displayNameVi": "Bánh Mì Thịt Nướng Rau Củ",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Breakfast",
+      "shapePrior": [5.2, 0.68, 0.90],
+      "nutrition": {"densityGPerCm3": 0.55, "servingVolumeCm3": 272, "servingWeightG": 150, "kcalPer100g": 265.0, "proteinPer100g": 12.5, "carbPer100g": 38.0, "fatPer100g": 8.0},
+      "vietfoodAliases": ["banh mi", "banh my", "vietnamese baguette sandwich", "grilled pork banh mi"]
+    },
+    {
+      "id": 3,
+      "foodCode": "BUN_BO_HUE",
+      "displayNameVi": "Bún Bò Huế Cay Nồng",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Dinner",
+      "shapePrior": [5.5, 0.78, 0.82],
+      "nutrition": {"densityGPerCm3": 1.02, "servingVolumeCm3": 441, "servingWeightG": 450, "kcalPer100g": 120.0, "proteinPer100g": 7.5, "carbPer100g": 14.5, "fatPer100g": 3.8},
+      "vietfoodAliases": ["bun bo hue", "bun bo", "hue beef noodle soup", "hue-style spicy beef noodle soup"]
+    },
+    {
+      "id": 4,
+      "foodCode": "BUN_CHA_HA_NOI",
+      "displayNameVi": "Bún Chả Hà Nội Nướng Than",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [4.2, 0.72, 0.88],
+      "nutrition": {"densityGPerCm3": 1.0769, "servingVolumeCm3": 390, "servingWeightG": 420, "kcalPer100g": 128.57, "proteinPer100g": 6.67, "carbPer100g": 16.19, "fatPer100g": 4.29},
+      "vietfoodAliases": ["bun cha", "bun cha ha noi", "grilled pork with vermicelli"]
+    },
+    {
+      "id": 5,
+      "foodCode": "BUN_DAU_MAM_TOM",
+      "displayNameVi": "Bún Đậu Mắm Tôm Chả Cốm",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [3.8, 0.68, 0.88],
+      "nutrition": {"densityGPerCm3": 0.90, "servingVolumeCm3": 389, "servingWeightG": 350, "kcalPer100g": 160.0, "proteinPer100g": 9.5, "carbPer100g": 18.0, "fatPer100g": 6.0},
+      "vietfoodAliases": ["bun dau", "bun dau mam tom", "vermicelli with tofu"]
+    },
+    {
+      "id": 6,
+      "foodCode": "BUN_THIT_NUONG",
+      "displayNameVi": "Bún Thịt Nướng Chả Giò",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [4.5, 0.74, 0.86],
+      "nutrition": {"densityGPerCm3": 0.95, "servingVolumeCm3": 368, "servingWeightG": 350, "kcalPer100g": 145.0, "proteinPer100g": 8.2, "carbPer100g": 20.5, "fatPer100g": 3.8},
+      "vietfoodAliases": ["bun thit nuong", "grilled pork vermicelli"]
+    },
+    {
+      "id": 7,
+      "foodCode": "CHAO_LONG",
+      "displayNameVi": "Cháo Lòng Hà Nội",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Dinner",
+      "shapePrior": [4.8, 0.80, 0.84],
+      "nutrition": {"densityGPerCm3": 1.02, "servingVolumeCm3": 392, "servingWeightG": 400, "kcalPer100g": 95.0, "proteinPer100g": 6.0, "carbPer100g": 12.0, "fatPer100g": 2.5},
+      "vietfoodAliases": ["chao long", "chao", "pork offal porridge"]
+    },
+    {
+      "id": 8,
+      "foodCode": "COM_DEP",
+      "displayNameVi": "Cốm Dẹp Xanh Hà Nội",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Breakfast",
+      "shapePrior": [2.6, 0.78, 0.93],
+      "nutrition": {"densityGPerCm3": 0.90, "servingVolumeCm3": 167, "servingWeightG": 150, "kcalPer100g": 220.0, "proteinPer100g": 4.5, "carbPer100g": 46.0, "fatPer100g": 1.8},
+      "vietfoodAliases": ["com dep", "flattened green rice"]
+    },
+    {
+      "id": 9,
+      "foodCode": "COM_TAM",
+      "displayNameVi": "Cơm Tấm Sườn Bì Chả",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [3.5, 0.75, 0.92],
+      "nutrition": {"densityGPerCm3": 1.0857, "servingVolumeCm3": 350, "servingWeightG": 380, "kcalPer100g": 171.05, "proteinPer100g": 10.0, "carbPer100g": 18.95, "fatPer100g": 6.32},
+      "vietfoodAliases": ["com tam", "broken rice"]
+    },
+    {
+      "id": 10,
+      "foodCode": "COM_RANG",
+      "displayNameVi": "Cơm Rang Dưa Bò / Cơm Chiên",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [3.8, 0.75, 0.92],
+      "nutrition": {"densityGPerCm3": 1.05, "servingVolumeCm3": 286, "servingWeightG": 300, "kcalPer100g": 195.0, "proteinPer100g": 8.5, "carbPer100g": 26.0, "fatPer100g": 6.8},
+      "vietfoodAliases": ["com rang", "com chien", "com chien duong chau", "fried rice"]
+    },
+    {
+      "id": 11,
+      "foodCode": "PHO_BO",
+      "displayNameVi": "Phở Bò Tái Nạm",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Dinner",
+      "shapePrior": [5.5, 0.78, 0.82],
+      "nutrition": {"densityGPerCm3": 1.02, "servingVolumeCm3": 441, "servingWeightG": 450, "kcalPer100g": 115.56, "proteinPer100g": 7.11, "carbPer100g": 12.89, "fatPer100g": 3.56},
+      "vietfoodAliases": ["pho", "pho bo", "beef pho", "vietnamese noodle soup"]
+    },
+    {
+      "id": 12,
+      "foodCode": "GOI_CUON",
+      "displayNameVi": "Gỏi Cuốn Tôm Thịt Rau Sống",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [2.8, 0.76, 0.92],
+      "nutrition": {"densityGPerCm3": 0.85, "servingVolumeCm3": 235, "servingWeightG": 200, "kcalPer100g": 130.0, "proteinPer100g": 7.0, "carbPer100g": 18.0, "fatPer100g": 3.2},
+      "vietfoodAliases": ["goi cuon", "fresh spring rolls"]
+    },
+    {
+      "id": 13,
+      "foodCode": "XOI",
+      "displayNameVi": "Xôi Thập Cẩm Ruốc Thịt",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Breakfast",
+      "shapePrior": [3.6, 0.78, 0.93],
+      "nutrition": {"densityGPerCm3": 1.15, "servingVolumeCm3": 191, "servingWeightG": 220, "kcalPer100g": 235.0, "proteinPer100g": 6.8, "carbPer100g": 42.0, "fatPer100g": 4.5},
+      "vietfoodAliases": ["xoi", "xoi man", "xoi xeo", "sticky rice"]
+    },
+    {
+      "id": 14,
+      "foodCode": "BANH_CANH",
+      "displayNameVi": "Bánh Canh Cua / Giò Heo",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [5.4, 0.78, 0.82],
+      "nutrition": {"densityGPerCm3": 1.03, "servingVolumeCm3": 427, "servingWeightG": 440, "kcalPer100g": 118.0, "proteinPer100g": 6.5, "carbPer100g": 15.8, "fatPer100g": 3.2},
+      "vietfoodAliases": ["banh canh", "vietnamese thick noodle soup"]
+    },
+    {
+      "id": 15,
+      "foodCode": "BANH_CHUNG",
+      "displayNameVi": "Bánh Chưng / Bánh Tét Nhân Đậu Thịt",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Breakfast",
+      "shapePrior": [3.2, 0.92, 0.96],
+      "nutrition": {"densityGPerCm3": 1.18, "servingVolumeCm3": 170, "servingWeightG": 200, "kcalPer100g": 220.0, "proteinPer100g": 6.2, "carbPer100g": 36.0, "fatPer100g": 5.8},
+      "vietfoodAliases": ["banh chung", "banh tet", "square sticky rice cake"]
+    },
+    {
+      "id": 16,
+      "foodCode": "BANH_KHOT",
+      "displayNameVi": "Bánh Khọt Tôm Giòn",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Snack",
+      "shapePrior": [2.4, 0.72, 0.90],
+      "nutrition": {"densityGPerCm3": 0.88, "servingVolumeCm3": 227, "servingWeightG": 200, "kcalPer100g": 215.0, "proteinPer100g": 7.5, "carbPer100g": 24.0, "fatPer100g": 9.8},
+      "vietfoodAliases": ["banh khot", "mini savory pancakes"]
+    },
+    {
+      "id": 17,
+      "foodCode": "BANH_TRANG_TRON",
+      "displayNameVi": "Bánh Tráng Trộn Sài Gòn",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Snack",
+      "shapePrior": [3.5, 0.65, 0.86],
+      "nutrition": {"densityGPerCm3": 0.72, "servingVolumeCm3": 250, "servingWeightG": 180, "kcalPer100g": 245.0, "proteinPer100g": 7.2, "carbPer100g": 34.0, "fatPer100g": 8.9},
+      "vietfoodAliases": ["banh trang tron", "rice paper salad"]
+    },
+    {
+      "id": 18,
+      "foodCode": "BANH_XEO",
+      "displayNameVi": "Bánh Xèo Tôm Thịt Giá Đỗ",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Dinner",
+      "shapePrior": [2.8, 0.64, 0.88],
+      "nutrition": {"densityGPerCm3": 0.78, "servingVolumeCm3": 320, "servingWeightG": 250, "kcalPer100g": 210.0, "proteinPer100g": 8.0, "carbPer100g": 22.5, "fatPer100g": 9.6},
+      "vietfoodAliases": ["banh xeo", "vietnamese sizzling pancake"]
+    },
+    {
+      "id": 19,
+      "foodCode": "BO_KHO",
+      "displayNameVi": "Bò Kho Cà Rốt Hầm Mềm",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Dinner",
+      "shapePrior": [5.0, 0.78, 0.84],
+      "nutrition": {"densityGPerCm3": 1.04, "servingVolumeCm3": 365, "servingWeightG": 380, "kcalPer100g": 132.0, "proteinPer100g": 10.2, "carbPer100g": 8.5, "fatPer100g": 6.4},
+      "vietfoodAliases": ["bo kho", "beef stew"]
+    },
+    {
+      "id": 20,
+      "foodCode": "BO_LA_LOT",
+      "displayNameVi": "Bò Cuốn Lá Lốt Nướng",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Dinner",
+      "shapePrior": [2.6, 0.74, 0.91],
+      "nutrition": {"densityGPerCm3": 0.98, "servingVolumeCm3": 184, "servingWeightG": 180, "kcalPer100g": 205.0, "proteinPer100g": 16.5, "carbPer100g": 5.2, "fatPer100g": 13.0},
+      "vietfoodAliases": ["bo la lot", "bo cuon la lot", "grilled beef wrapped in betel leaves"]
+    },
+    {
+      "id": 21,
+      "foodCode": "BUN_MAM",
+      "displayNameVi": "Bún Mắm Miền Tây Hải Sản",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [5.5, 0.78, 0.82],
+      "nutrition": {"densityGPerCm3": 1.02, "servingVolumeCm3": 441, "servingWeightG": 450, "kcalPer100g": 124.0, "proteinPer100g": 8.2, "carbPer100g": 14.0, "fatPer100g": 3.9},
+      "vietfoodAliases": ["bun mam", "fermented fish noodle soup"]
+    },
+    {
+      "id": 22,
+      "foodCode": "BUN_RIEU",
+      "displayNameVi": "Bún Riêu Cua Đậu Hũ Cà Chua",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [5.5, 0.78, 0.82],
+      "nutrition": {"densityGPerCm3": 1.02, "servingVolumeCm3": 441, "servingWeightG": 450, "kcalPer100g": 112.0, "proteinPer100g": 6.9, "carbPer100g": 14.2, "fatPer100g": 3.1},
+      "vietfoodAliases": ["bun rieu", "bun rieu cua", "crab noodle soup"]
+    },
+    {
+      "id": 23,
+      "foodCode": "CANH_CHUA",
+      "displayNameVi": "Canh Chua Cá / Canh Rau Việt",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Dinner",
+      "shapePrior": [4.6, 0.80, 0.83],
+      "nutrition": {"densityGPerCm3": 1.01, "servingVolumeCm3": 346, "servingWeightG": 350, "kcalPer100g": 62.0, "proteinPer100g": 5.2, "carbPer100g": 6.5, "fatPer100g": 1.6},
+      "vietfoodAliases": ["canh", "canh chua", "soup"]
+    },
+    {
+      "id": 24,
+      "foodCode": "CHA_GIO",
+      "displayNameVi": "Chả Giò / Nem Rán Giòn",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [2.6, 0.72, 0.90],
+      "nutrition": {"densityGPerCm3": 0.88, "servingVolumeCm3": 170, "servingWeightG": 150, "kcalPer100g": 268.0, "proteinPer100g": 9.8, "carbPer100g": 24.5, "fatPer100g": 14.5},
+      "vietfoodAliases": ["cha gio", "nem ran", "spring rolls"]
+    },
+    {
+      "id": 25,
+      "foodCode": "HEO_QUAY",
+      "displayNameVi": "Thịt Heo Quay Giòn Bì",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [2.6, 0.82, 0.94],
+      "nutrition": {"densityGPerCm3": 1.04, "servingVolumeCm3": 144, "servingWeightG": 150, "kcalPer100g": 310.0, "proteinPer100g": 21.0, "carbPer100g": 1.5, "fatPer100g": 24.5},
+      "vietfoodAliases": ["heo quay", "roast pork"]
+    },
+    {
+      "id": 26,
+      "foodCode": "HU_TIEU",
+      "displayNameVi": "Hủ Tiếu Nam Vang Tôm Thịt",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Breakfast",
+      "shapePrior": [5.4, 0.78, 0.82],
+      "nutrition": {"densityGPerCm3": 1.02, "servingVolumeCm3": 422, "servingWeightG": 430, "kcalPer100g": 110.0, "proteinPer100g": 6.8, "carbPer100g": 14.8, "fatPer100g": 2.6},
+      "vietfoodAliases": ["hu tieu", "hu tieu nam vang", "clear rice noodle soup"]
+    },
+    {
+      "id": 27,
+      "foodCode": "KHO_QUA_THIT",
+      "displayNameVi": "Canh Khổ Qua Nhồi Thịt",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Dinner",
+      "shapePrior": [4.8, 0.78, 0.84],
+      "nutrition": {"densityGPerCm3": 1.01, "servingVolumeCm3": 317, "servingWeightG": 320, "kcalPer100g": 78.0, "proteinPer100g": 6.4, "carbPer100g": 4.2, "fatPer100g": 3.8},
+      "vietfoodAliases": ["kho qua thit", "canh kho qua", "stuffed bitter melon soup"]
+    },
+    {
+      "id": 28,
+      "foodCode": "LAU",
+      "displayNameVi": "Lẩu Thái / Lẩu Hải Sản Thập Cẩm",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Dinner",
+      "shapePrior": [6.5, 0.80, 0.82],
+      "nutrition": {"densityGPerCm3": 1.02, "servingVolumeCm3": 588, "servingWeightG": 600, "kcalPer100g": 108.0, "proteinPer100g": 8.5, "carbPer100g": 7.5, "fatPer100g": 4.8},
+      "vietfoodAliases": ["lau", "hotpot"]
+    },
+    {
+      "id": 29,
+      "foodCode": "MI_XAO",
+      "displayNameVi": "Mì Trứng / Mì Xào Thịt Rau",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [4.0, 0.74, 0.89],
+      "nutrition": {"densityGPerCm3": 0.92, "servingVolumeCm3": 348, "servingWeightG": 320, "kcalPer100g": 182.0, "proteinPer100g": 7.4, "carbPer100g": 24.5, "fatPer100g": 6.2},
+      "vietfoodAliases": ["mi", "mi xao", "egg noodles"]
+    },
+    {
+      "id": 30,
+      "foodCode": "THIT_KHO",
+      "displayNameVi": "Thịt Kho Tàu / Thịt Kho Trứng",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Dinner",
+      "shapePrior": [3.8, 0.78, 0.88],
+      "nutrition": {"densityGPerCm3": 1.05, "servingVolumeCm3": 190, "servingWeightG": 200, "kcalPer100g": 238.0, "proteinPer100g": 14.5, "carbPer100g": 5.2, "fatPer100g": 17.8},
+      "vietfoodAliases": ["thit kho", "thit kho tau", "thit kho trung", "braised pork"]
+    },
+    {
+      "id": 31,
+      "foodCode": "BANH_BEO",
+      "displayNameVi": "Bánh Bèo Chén Tôm Chấy",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Snack",
+      "shapePrior": [2.0, 0.80, 0.92],
+      "nutrition": {"densityGPerCm3": 0.96, "servingVolumeCm3": 188, "servingWeightG": 180, "kcalPer100g": 148.0, "proteinPer100g": 5.8, "carbPer100g": 24.0, "fatPer100g": 3.2},
+      "vietfoodAliases": ["banh beo"]
+    },
+    {
+      "id": 32,
+      "foodCode": "BANH_BOT_LOC",
+      "displayNameVi": "Bánh Bột Lọc Nhân Tôm Thịt",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Snack",
+      "shapePrior": [2.2, 0.78, 0.92],
+      "nutrition": {"densityGPerCm3": 1.02, "servingVolumeCm3": 176, "servingWeightG": 180, "kcalPer100g": 168.0, "proteinPer100g": 5.5, "carbPer100g": 29.5, "fatPer100g": 3.1},
+      "vietfoodAliases": ["banh bot loc"]
+    },
+    {
+      "id": 33,
+      "foodCode": "MI_QUANG",
+      "displayNameVi": "Mì Quảng Tôm Thịt Bánh Tráng",
+      "foodType": "COMPOSITE_DISH",
+      "category": "Lunch",
+      "shapePrior": [4.8, 0.76, 0.85],
+      "nutrition": {"densityGPerCm3": 0.98, "servingVolumeCm3": 408, "servingWeightG": 400, "kcalPer100g": 135.0, "proteinPer100g": 8.4, "carbPer100g": 16.2, "fatPer100g": 4.1},
+      "vietfoodAliases": ["mi quang", "my quang"]
+    },
+    {
+      "id": 34,
+      "foodCode": "BOILED_EGG",
+      "displayNameVi": "Trứng Gà Luộc",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Breakfast",
+      "shapePrior": [4.2, 0.67, 0.94],
+      "nutrition": {"densityGPerCm3": 1.03, "servingVolumeCm3": 48.5, "servingWeightG": 50, "kcalPer100g": 155.0, "proteinPer100g": 13.0, "carbPer100g": 1.1, "fatPer100g": 11.0},
+      "vietfoodAliases": ["trung", "trung luoc", "egg", "boiled egg"],
+      "foodsegIds": [24],
+      "clipFilter": {
+        "positivePrompts": ["a photo of whole or halved hard boiled egg with white and yolk"],
+        "negativePrompts": ["a photo of fried sunny side up egg", "a photo of scrambled eggs or omelette"],
+        "minMargin": 0.015
+      }
+    },
+    {
+      "id": 35,
+      "foodCode": "CARROT",
+      "displayNameVi": "Cà Rốt Luộc / Tươi",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Lunch",
+      "shapePrior": [2.2, 0.75, 0.94],
+      "nutrition": {"densityGPerCm3": 0.8333, "servingVolumeCm3": 120, "servingWeightG": 100, "kcalPer100g": 41.0, "proteinPer100g": 0.9, "carbPer100g": 9.6, "fatPer100g": 0.2},
+      "vietfoodAliases": ["ca rot", "carrot"],
+      "cocoCategory": "carrot",
+      "foodsegIds": [84]
+    },
+    {
+      "id": 36,
+      "foodCode": "CHICKEN_BREAST",
+      "displayNameVi": "Ức Gà Nướng / Luộc Eat Clean",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Dinner",
+      "shapePrior": [2.6, 0.78, 0.94],
+      "nutrition": {"densityGPerCm3": 0.98, "servingVolumeCm3": 153, "servingWeightG": 150, "kcalPer100g": 165.0, "proteinPer100g": 31.0, "carbPer100g": 0.0, "fatPer100g": 3.6},
+      "vietfoodAliases": ["thit ga", "uc ga", "chicken", "chicken breast"],
+      "foodsegIds": [48],
+      "clipFilter": {
+        "positivePrompts": ["a photo of grilled or boiled lean white chicken breast fillet"],
+        "negativePrompts": ["a photo of deep fried crispy chicken wings or fried chicken nuggets", "a photo of whole roast duck with brown skin"],
+        "minMargin": 0.02
+      }
+    },
+    {
+      "id": 37,
+      "foodCode": "BROCCOLI",
+      "displayNameVi": "Súp Lơ Xanh Luộc",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Lunch",
+      "shapePrior": [4.0, 0.60, 0.85],
+      "nutrition": {"densityGPerCm3": 0.52, "servingVolumeCm3": 288, "servingWeightG": 150, "kcalPer100g": 34.0, "proteinPer100g": 2.8, "carbPer100g": 6.6, "fatPer100g": 0.4},
+      "vietfoodAliases": ["bong cai", "sup lo", "broccoli", "cauliflower"],
+      "cocoCategory": "broccoli",
+      "foodsegIds": [87]
+    },
+    {
+      "id": 38,
+      "foodCode": "CUCUMBER",
+      "displayNameVi": "Dưa Chuột Tươi",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Lunch",
+      "shapePrior": [1.6, 0.82, 0.95],
+      "nutrition": {"densityGPerCm3": 0.68, "servingVolumeCm3": 147, "servingWeightG": 100, "kcalPer100g": 15.0, "proteinPer100g": 0.7, "carbPer100g": 3.6, "fatPer100g": 0.1},
+      "vietfoodAliases": ["dua leo", "dua chuot", "cucumber"],
+      "foodsegIds": [82]
+    },
+    {
+      "id": 39,
+      "foodCode": "SWEET_POTATO",
+      "displayNameVi": "Khoai Lang Luộc / Nướng",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Breakfast",
+      "shapePrior": [4.5, 0.70, 0.92],
+      "nutrition": {"densityGPerCm3": 0.95, "servingVolumeCm3": 158, "servingWeightG": 150, "kcalPer100g": 86.0, "proteinPer100g": 1.6, "carbPer100g": 20.1, "fatPer100g": 0.1},
+      "vietfoodAliases": ["khoai lang", "sweet potato"],
+      "externalSourceNote": "DO NOT map FoodSeg103 potato (70) here! Use dedicated Roboflow/OpenImages Sweet Potato or personal captures."
+    },
+    {
+      "id": 40,
+      "foodCode": "TOFU_STEAMED",
+      "displayNameVi": "Đậu Phụ Trắng Luộc / Áp Chảo",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Lunch",
+      "shapePrior": [2.8, 0.90, 0.96],
+      "nutrition": {"densityGPerCm3": 0.96, "servingVolumeCm3": 156, "servingWeightG": 150, "kcalPer100g": 76.0, "proteinPer100g": 8.0, "carbPer100g": 1.9, "fatPer100g": 4.8},
+      "vietfoodAliases": ["dau hu", "dau phu", "tofu"],
+      "foodsegIds": [68]
+    },
+    {
+      "id": 41,
+      "foodCode": "SHRIMP_BOILED",
+      "displayNameVi": "Tôm Luộc Bóc Vỏ",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Dinner",
+      "shapePrior": [1.8, 0.72, 0.93],
+      "nutrition": {"densityGPerCm3": 1.02, "servingVolumeCm3": 98, "servingWeightG": 100, "kcalPer100g": 99.0, "proteinPer100g": 24.0, "carbPer100g": 0.2, "fatPer100g": 0.3},
+      "vietfoodAliases": ["tom", "tom luoc", "shrimp"],
+      "foodsegIds": [56]
+    },
+    {
+      "id": 42,
+      "foodCode": "RICE_WHITE",
+      "displayNameVi": "Cơm Trắng / Cơm Gạo Lứt",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Lunch",
+      "shapePrior": [4.2, 0.72, 0.92],
+      "nutrition": {"densityGPerCm3": 0.75, "servingVolumeCm3": 200, "servingWeightG": 150, "kcalPer100g": 130.0, "proteinPer100g": 2.7, "carbPer100g": 28.2, "fatPer100g": 0.3},
+      "vietfoodAliases": ["com", "com trang", "rice"],
+      "foodsegIds": [66]
+    },
+    {
+      "id": 43,
+      "foodCode": "PORK_GRILLED",
+      "displayNameVi": "Thịt Heo Nướng / Áp Chảo",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Lunch",
+      "shapePrior": [1.8, 0.82, 0.95],
+      "nutrition": {"densityGPerCm3": 1.05, "servingVolumeCm3": 95, "servingWeightG": 100, "kcalPer100g": 242.0, "proteinPer100g": 27.0, "carbPer100g": 0.0, "fatPer100g": 14.0},
+      "vietfoodAliases": ["thit nuong", "thit heo", "grilled meat", "pork"],
+      "foodsegIds": [47],
+      "clipFilter": {
+        "positivePrompts": ["a photo of grilled sliced pork chop or lean pork meat"],
+        "negativePrompts": ["a photo of fatty braised pork belly in soup or thick stew"],
+        "minMargin": 0.015
+      }
+    },
+    {
+      "id": 44,
+      "foodCode": "ORANGE",
+      "displayNameVi": "Cam Tươi Mọng Nước",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Snack",
+      "shapePrior": [6.8, 0.67, 0.93],
+      "nutrition": {"densityGPerCm3": 0.88, "servingVolumeCm3": 160, "servingWeightG": 150, "kcalPer100g": 47.0, "proteinPer100g": 0.9, "carbPer100g": 11.8, "fatPer100g": 0.1},
+      "vietfoodAliases": ["cam", "orange"],
+      "cocoCategory": "orange",
+      "foodsegIds": [44]
+    },
+    {
+      "id": 45,
+      "foodCode": "BANANA",
+      "displayNameVi": "Chuối Tiêu Chín",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Snack",
+      "shapePrior": [3.2, 0.74, 0.92],
+      "nutrition": {"densityGPerCm3": 0.92, "servingVolumeCm3": 126, "servingWeightG": 120, "kcalPer100g": 89.0, "proteinPer100g": 1.1, "carbPer100g": 22.8, "fatPer100g": 0.3},
+      "vietfoodAliases": ["chuoi", "banana"],
+      "cocoCategory": "banana",
+      "foodsegIds": [29]
+    },
+    {
+      "id": 46,
+      "foodCode": "APPLE",
+      "displayNameVi": "Táo Đỏ Tươi",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Snack",
+      "shapePrior": [7.2, 0.67, 0.93],
+      "nutrition": {"densityGPerCm3": 0.82, "servingVolumeCm3": 214, "servingWeightG": 182, "kcalPer100g": 52.0, "proteinPer100g": 0.3, "carbPer100g": 13.8, "fatPer100g": 0.2},
+      "vietfoodAliases": ["tao", "apple"],
+      "cocoCategory": "apple",
+      "foodsegIds": [25]
+    },
+    {
+      "id": 47,
+      "foodCode": "COCONUT",
+      "displayNameVi": "Cơm Dừa Tươi Nạo",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Snack",
+      "shapePrior": [2.2, 0.75, 0.92],
+      "nutrition": {"densityGPerCm3": 0.70, "servingVolumeCm3": 102, "servingWeightG": 100, "kcalPer100g": 354.0, "proteinPer100g": 3.3, "carbPer100g": 15.2, "fatPer100g": 33.5},
+      "vietfoodAliases": ["dua", "com dua", "coconut"],
+      "externalSourceNote": "Fetch from OpenImages/Roboflow Coconut segmentation."
+    },
+    {
+      "id": 48,
+      "foodCode": "SUA_CHUA",
+      "displayNameVi": "Sữa Chua Tự Nhiên / Hy Lạp",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Snack",
+      "shapePrior": [4.5, 0.82, 0.88],
+      "nutrition": {"densityGPerCm3": 1.03, "servingVolumeCm3": 97, "servingWeightG": 100, "kcalPer100g": 61.0, "proteinPer100g": 3.5, "carbPer100g": 4.7, "fatPer100g": 3.3},
+      "vietfoodAliases": ["sua chua", "yogurt", "greek yogurt"],
+      "externalSourceNote": "Fetch from OpenImages/Roboflow Yogurt segmentation."
+    },
+    {
+      "id": 49,
+      "foodCode": "WATERMELON",
+      "displayNameVi": "Dưa Hấu Đỏ Tươi",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Snack",
+      "shapePrior": [4.0, 0.72, 0.94],
+      "nutrition": {"densityGPerCm3": 0.92, "servingVolumeCm3": 260, "servingWeightG": 250, "kcalPer100g": 30.0, "proteinPer100g": 0.6, "carbPer100g": 7.6, "fatPer100g": 0.2},
+      "vietfoodAliases": ["dua hau", "watermelon"],
+      "foodsegIds": [45]
+    },
+    {
+      "id": 50,
+      "foodCode": "AVOCADO",
+      "displayNameVi": "Bơ Sáp Tươi Eat Clean",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Breakfast",
+      "shapePrior": [2.8, 0.74, 0.93],
+      "nutrition": {"densityGPerCm3": 0.96, "servingVolumeCm3": 104, "servingWeightG": 100, "kcalPer100g": 160.0, "proteinPer100g": 2.0, "carbPer100g": 8.5, "fatPer100g": 14.7},
+      "vietfoodAliases": ["bo", "trai bo", "avocado"],
+      "foodsegIds": [28]
+    },
+    {
+      "id": 51,
+      "foodCode": "SALMON_FILLET",
+      "displayNameVi": "Cá Hồi Áp Chảo / Cá Nạc",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Dinner",
+      "shapePrior": [2.4, 0.80, 0.94],
+      "nutrition": {"densityGPerCm3": 1.03, "servingVolumeCm3": 146, "servingWeightG": 150, "kcalPer100g": 208.0, "proteinPer100g": 20.4, "carbPer100g": 0.0, "fatPer100g": 13.4},
+      "vietfoodAliases": ["ca", "ca hoi", "fish", "salmon", "salmon fillet"],
+      "foodsegIds": [54],
+      "clipFilter": {
+        "positivePrompts": ["a photo of pan seared grilled salmon fillet or clean fish steak"],
+        "negativePrompts": ["a photo of deep fried whole fish or fish soup bowl"],
+        "minMargin": 0.015
+      }
+    },
+    {
+      "id": 52,
+      "foodCode": "BEEF_LEAN",
+      "displayNameVi": "Thịt Bò Áp Chảo / Bít Tết Nạc",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Dinner",
+      "shapePrior": [2.2, 0.82, 0.95],
+      "nutrition": {"densityGPerCm3": 1.06, "servingVolumeCm3": 142, "servingWeightG": 150, "kcalPer100g": 215.0, "proteinPer100g": 26.5, "carbPer100g": 0.0, "fatPer100g": 11.2},
+      "vietfoodAliases": ["thit bo", "beef", "steak", "bo bit tet"],
+      "foodsegIds": [46]
+    },
+    {
+      "id": 53,
+      "foodCode": "SALAD_GREENS",
+      "displayNameVi": "Rau Xà Lách / Salad Xanh",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Lunch",
+      "shapePrior": [3.2, 0.55, 0.82],
+      "nutrition": {"densityGPerCm3": 0.35, "servingVolumeCm3": 286, "servingWeightG": 100, "kcalPer100g": 18.0, "proteinPer100g": 1.4, "carbPer100g": 3.3, "fatPer100g": 0.2},
+      "vietfoodAliases": ["salad", "rau", "xa lach", "lettuce", "vegetables"],
+      "foodsegIds": [80, 91]
+    },
+    {
+      "id": 54,
+      "foodCode": "CHERRY_TOMATO",
+      "displayNameVi": "Cà Chua Bi / Cà Chua Tươi",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Lunch",
+      "shapePrior": [2.6, 0.72, 0.93],
+      "nutrition": {"densityGPerCm3": 0.95, "servingVolumeCm3": 105, "servingWeightG": 100, "kcalPer100g": 18.0, "proteinPer100g": 0.9, "carbPer100g": 3.9, "fatPer100g": 0.2},
+      "vietfoodAliases": ["ca chua", "ca chua bi", "tomato", "cherry tomato"],
+      "foodsegIds": [73]
+    },
+    {
+      "id": 55,
+      "foodCode": "CORN_BOILED",
+      "displayNameVi": "Bắp Mỹ / Ngô Luộc Eat Clean",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Breakfast",
+      "shapePrior": [3.5, 0.76, 0.92],
+      "nutrition": {"densityGPerCm3": 0.82, "servingVolumeCm3": 146, "servingWeightG": 120, "kcalPer100g": 96.0, "proteinPer100g": 3.4, "carbPer100g": 21.0, "fatPer100g": 1.5},
+      "vietfoodAliases": ["bap", "ngo", "corn"],
+      "foodsegIds": [59]
+    },
+    {
+      "id": 56,
+      "foodCode": "MUSHROOM",
+      "displayNameVi": "Nấm Áp Chảo / Nấm Hấp",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Dinner",
+      "shapePrior": [2.2, 0.72, 0.91],
+      "nutrition": {"densityGPerCm3": 0.65, "servingVolumeCm3": 154, "servingWeightG": 100, "kcalPer100g": 28.0, "proteinPer100g": 3.1, "carbPer100g": 4.3, "fatPer100g": 0.3},
+      "vietfoodAliases": ["nam", "mushroom"],
+      "foodsegIds": [97, 98, 99, 100, 101]
+    },
+    {
+      "id": 57,
+      "foodCode": "OATMEAL_BOWL",
+      "displayNameVi": "Yến Mạch Eat Clean (Oatmeal)",
+      "foodType": "ATOMIC_INGREDIENT",
+      "category": "Breakfast",
+      "shapePrior": [4.2, 0.82, 0.88],
+      "nutrition": {"densityGPerCm3": 0.98, "servingVolumeCm3": 255, "servingWeightG": 250, "kcalPer100g": 72.0, "proteinPer100g": 2.5, "carbPer100g": 12.2, "fatPer100g": 1.5},
+      "vietfoodAliases": ["yen mach", "oatmeal", "oats"],
+      "externalSourceNote": "Fetch from OpenImages/Roboflow Oatmeal bowl segmentation."
+    }
+  ]
+}
