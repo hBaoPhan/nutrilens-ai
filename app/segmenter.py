@@ -120,20 +120,33 @@ class FoodSegmentationEngine:
 
     @staticmethod
     def _load_class_thresholds() -> Dict[str, float]:
-        """Loads optional per-class confidence overrides from YOLO_CLASS_THRESHOLDS JSON env var."""
+        """
+        Loads optional calibrated per-class confidence overrides:
+          1. Optional JSON file at `YOLO_CLASS_THRESHOLDS_PATH` (default `weights/class_thresholds.json`)
+          2. Env var `YOLO_CLASS_THRESHOLDS` JSON string (highest priority overrides)
+        """
+        merged: Dict[str, float] = {}
+        file_path = os.getenv("YOLO_CLASS_THRESHOLDS_PATH", "weights/class_thresholds.json").strip()
+        if file_path and os.path.isfile(file_path):
+            try:
+                with open(file_path, "r", encoding="utf-8") as fp:
+                    file_parsed = json.load(fp)
+                if isinstance(file_parsed, dict):
+                    for k, v in file_parsed.items():
+                        merged[str(k).strip().upper()] = max(0.05, min(0.99, float(v)))
+            except Exception as ex:
+                logger.warning(f"Invalid class thresholds file {file_path} ignored: {ex}")
+
         raw = os.getenv("YOLO_CLASS_THRESHOLDS", "").strip()
-        if not raw:
-            return {}
-        try:
-            parsed = json.loads(raw)
-            if isinstance(parsed, dict):
-                return {
-                    str(k).strip().upper(): max(0.05, min(0.99, float(v)))
-                    for k, v in parsed.items()
-                }
-        except Exception as ex:
-            logger.warning(f"Invalid YOLO_CLASS_THRESHOLDS JSON ignored: {ex}")
-        return {}
+        if raw:
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    for k, v in parsed.items():
+                        merged[str(k).strip().upper()] = max(0.05, min(0.99, float(v)))
+            except Exception as ex:
+                logger.warning(f"Invalid YOLO_CLASS_THRESHOLDS JSON ignored: {ex}")
+        return merged
 
     def get_class_threshold(self, food_code: str, default_threshold: float) -> float:
         """
