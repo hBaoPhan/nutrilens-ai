@@ -319,6 +319,7 @@ async def segment_food(
     image: UploadFile = File(...),
     depth_map: Optional[UploadFile] = File(None, description="Optional 16-bit millimeter PNG depth map from ARKit LiDAR / ARCore Depth"),
     ar_metadata: Optional[str] = Form(None, description="Optional JSON ArCaptureMetadata (intrinsics, tablePlane, mode, cropRect)"),
+    user_allergies: Optional[str] = Form(None, description="Optional user declared allergies CSV (e.g. SEAFOOD:SEVERE,PEANUT) for allergen-aware visual verification"),
     min_conf: Optional[float] = Query(None, description="Optional minimum confidence threshold override (e.g. 0.40)"),
     include_all: bool = Query(False, description="If true, returns all detected candidates in items list"),
     allow_gemini_fallback: bool = Query(True, description="Allow hybrid Gemini Vision fallback when YOLO detects 0 items or low confidence"),
@@ -470,9 +471,13 @@ async def segment_food(
                     f"Conf: {it.confidence * 100:5.1f}% | BBox: {it.boundingBox} | Mask: {mask_pts} pts"
                 )
 
-    # 3B. HYBRID GEMINI VISION FALLBACK (when 0 detections, uncertain confidence < 0.55, or user forced)
+    # 3B. HYBRID GEMINI VISION FALLBACK (when 0 detections, uncertain confidence < 0.55, allergen verification, or user forced)
     should_fallback, trigger_reason = (
-        vision_fallback.should_trigger_fallback(qualified_items, force_gemini=force_gemini)
+        vision_fallback.should_trigger_fallback(
+            qualified_items,
+            force_gemini=force_gemini,
+            user_allergies=user_allergies,
+        )
         if allow_gemini_fallback or force_gemini
         else (False, None)
     )
@@ -497,6 +502,7 @@ async def segment_food(
             username=x_user_username,
             orig_w=img_w,
             orig_h=img_h,
+            user_allergies=user_allergies,
         )
         ai_vision_ms = (time.time() - ai_vision_t0) * 1000.0
         if gemini_items:

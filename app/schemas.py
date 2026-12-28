@@ -74,11 +74,20 @@ class SegmentedFoodItem(BaseModel):
     )
     allergenTags: List[str] = Field(
         default_factory=list,
-        description="Detected clinical allergen codes: SEAFOOD, PEANUT, EGG, DAIRY, SOY"
+        description="Detected clinical allergen codes: SEAFOOD, CRUSTACEAN, FISH, MOLLUSK, PEANUT, EGG, DAIRY, SOY, GLUTEN, SESAME, TREE_NUT"
     )
     conditionRisks: List[str] = Field(
         default_factory=list,
         description="Detected clinical condition risks: DIABETES, GOUT, HYPERTENSION, DYSLIPIDEMIA, GASTRITIS"
+    )
+    allergenPresence: Optional[dict] = Field(
+        default=None,
+        description="Optional per-allergen presence map: CONTAINS | HIDDEN_SAUCE | MAY_CONTAIN"
+    )
+    visualAllergenNotes: Optional[str] = Field(
+        default=None,
+        max_length=300,
+        description="Visual inspection note from Gemini Vision regarding visible allergens/toppings"
     )
 
 class ArCameraIntrinsics(BaseModel):

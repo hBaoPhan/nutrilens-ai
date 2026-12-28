@@ -121,20 +121,30 @@ class NutriLensRAGRecommender:
 
     _ALLERGY_LABELS = {
         "SEAFOOD": "hải sản",
+        "CRUSTACEAN": "giáp xác (tôm, cua, mắm ruốc)",
+        "FISH": "cá và nước mắm",
+        "MOLLUSK": "nhuyễn thể (mực, nghêu, ốc)",
         "PEANUT": "đậu phộng",
         "EGG": "trứng",
         "DAIRY": "sữa và chế phẩm từ sữa",
         "SOY": "đậu nành",
-        "GLUTEN": "gluten",
+        "GLUTEN": "gluten / lúa mì",
+        "SESAME": "mè / vừng",
+        "TREE_NUT": "hạt cây",
     }
 
     _ALLERGEN_KEYWORDS = {
-        "SEAFOOD": ("shrimp", "tôm", "cua", "crab", "fish", "cá", "salmon", "squid", "mực", "seafood", "hải sản", "mắm tôm", "mắm cá"),
+        "SEAFOOD": ("shrimp", "tôm", "cua", "crab", "fish", "cá", "salmon", "squid", "mực", "seafood", "hải sản", "mắm tôm", "mắm cá", "mắm ruốc"),
+        "CRUSTACEAN": ("shrimp", "tôm", "cua", "crab", "ghẹ", "mắm tôm", "mắm ruốc", "tép"),
+        "FISH": ("fish", "cá", "salmon", "chả cá", "mắm cá", "cá hồi"),
+        "MOLLUSK": ("squid", "mực", "nghêu", "ốc", "sò", "hàu"),
         "PEANUT": ("peanut", "đậu phộng", "lạc"),
         "EGG": ("egg", "trứng"),
-        "DAIRY": ("milk", "sữa", "cheese", "phô mai", "yogurt", "butter"),
-        "SOY": ("soy", "đậu nành", "tofu", "đậu phụ", "đậu hũ"),
+        "DAIRY": ("milk", "sữa", "cheese", "phô mai", "yogurt", "butter", "bơ sữa"),
+        "SOY": ("soy", "đậu nành", "tofu", "đậu phụ", "đậu hũ", "xì dầu"),
         "GLUTEN": ("bánh mì", "mì", "pasta", "wheat", "gluten"),
+        "SESAME": ("mè", "vừng", "sesame"),
+        "TREE_NUT": ("hạt điều", "hạnh nhân", "óc chó", "almond", "cashew", "walnut"),
     }
 
     _ALLERGEN_CODES = {
@@ -145,14 +155,26 @@ class NutriLensRAGRecommender:
             "BUN_MAM", "BUN_RIEU", "CHA_GIO", "HU_TIEU", "LAU",
             "BANH_BEO", "BUN_CHA_CA", "MI_QUANG",
         }),
+        "CRUSTACEAN": frozenset({
+            "SHRIMP_BOILED", "GOI_CUON", "BUN_BO_HUE", "BUN_DAU_MAM_TOM",
+            "BANH_CANH", "BANH_KHOT", "BANH_TRANG_TRON", "BANH_XEO",
+            "BUN_MAM", "BUN_RIEU", "CHA_GIO", "HU_TIEU", "LAU", "BANH_BEO", "MI_QUANG",
+        }),
+        "FISH": frozenset({
+            "SALMON_FILLET", "SALMON_STEAK", "CANH_CHUA", "CANH_CHUA_CA_HOI",
+            "BUN_MAM", "BUN_CHA_CA",
+        }),
+        "MOLLUSK": frozenset({"BUN_MAM", "LAU", "HU_TIEU"}),
         "PEANUT": frozenset({"BUN_THIT_NUONG", "GOI_CUON", "BANH_TRANG_TRON", "BO_LA_LOT", "MI_QUANG"}),
         "EGG": frozenset({
             "BOILED_EGG", "SALAD_EGG", "COM_TAM", "COM_RANG", "BANH_MI",
             "BANH_TRANG_TRON", "CHA_GIO", "HU_TIEU", "MI_XAO", "THIT_KHO", "MI_QUANG",
         }),
         "DAIRY": frozenset({"SUA_CHUA", "BANH_MI"}),
-        "SOY": frozenset({"TOFU_STEAMED", "BUN_DAU_MAM_TOM", "BUN_RIEU"}),
+        "SOY": frozenset({"TOFU_STEAMED", "BUN_DAU_MAM_TOM", "BUN_RIEU", "MI_XAO"}),
         "GLUTEN": frozenset({"BANH_MI", "MI_XAO", "MI_QUANG"}),
+        "SESAME": frozenset({"MI_QUANG"}),
+        "TREE_NUT": frozenset(),
     }
 
     # Defense-in-depth condition risk fallback map (supplementing DB `conditionRisks`)
@@ -220,21 +242,45 @@ class NutriLensRAGRecommender:
     @classmethod
     def _humanize_allergies(cls, allergies: Optional[List[str]]) -> List[str]:
         result: List[str] = []
+        seen = set()
         for item in allergies or []:
-            key = (item or "").strip().upper()
-            if not key or key == "NONE":
+            key = (item or "").split(":", 1)[0].strip().upper()
+            if not key or key == "NONE" or key in seen:
                 continue
+            seen.add(key)
             result.append(cls._ALLERGY_LABELS.get(key, item.strip()))
         return result
+
+    @classmethod
+    def _expand_allergy_codes(cls, raw_allergies: Optional[List[str]]) -> List[str]:
+        expanded: List[str] = []
+        seen = set()
+        for item in raw_allergies or []:
+            base = (item or "").split(":", 1)[0].strip().upper()
+            if not base or base == "NONE":
+                continue
+            if base not in seen:
+                seen.add(base)
+                expanded.append(base)
+            if base == "SEAFOOD":
+                for sub in ("CRUSTACEAN", "FISH", "MOLLUSK"):
+                    if sub not in seen:
+                        seen.add(sub)
+                        expanded.append(sub)
+            elif base in ("CRUSTACEAN", "FISH", "MOLLUSK") and "SEAFOOD" not in seen:
+                seen.add("SEAFOOD")
+                expanded.append("SEAFOOD")
+        return expanded
 
     @classmethod
     def _filter_safe_candidates(cls, ctx: UserContextDTO, candidates: List[CandidateFoodDTO]) -> List[CandidateFoodDTO]:
         """
         Strict clinical allergy hard-block.
         Checks DB-provided `allergenTags` first, then canonical code & keyword defense-in-depth.
+        Supports optional ':SEVERE'/':MILD' suffix and SEAFOOD <-> CRUSTACEAN/FISH/MOLLUSK taxonomy.
         CRITICAL: NEVER falls back to returning allergenic candidates when `safe` is empty.
         """
-        allergies = [a.strip().upper() for a in (ctx.allergies or []) if a and a.strip().upper() != "NONE"]
+        allergies = cls._expand_allergy_codes(ctx.allergies)
         if not allergies or not candidates:
             return candidates
 
