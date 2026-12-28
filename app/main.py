@@ -90,7 +90,8 @@ last_diagnostic_cache = {}
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
 ENABLE_DEBUG_ENDPOINTS = os.getenv("ENABLE_DEBUG_ENDPOINTS", "false").lower() == "true"
 ENABLE_VISION_DEBUG_CAPTURE = os.getenv("ENABLE_VISION_DEBUG_CAPTURE", "false").lower() == "true"
-MAX_DEBUG_CAPTURES = int(os.getenv("MAX_DEBUG_CAPTURES", "30"))
+MAX_DEBUG_CAPTURES = int(os.getenv("MAX_DEBUG_CAPTURES", "100"))
+VISION_DEBUG_CAPTURE_DIR = os.getenv("VISION_DEBUG_CAPTURE_DIR", "").strip()
 
 
 def _require_debug_endpoints_enabled():
@@ -113,12 +114,12 @@ def _require_authenticated_user(x_user_username: Optional[str]) -> str:
 def get_debug_capture_dirs() -> List[str]:
     """
     Returns valid target directories for saving debug captures when debug capture is enabled.
+    Uses VISION_DEBUG_CAPTURE_DIR when configured, otherwise resolves cleanly to
+    `<ai-service-root>/debug_captures` (`/app/debug_captures` in Docker or local `ai-service/debug_captures`).
     """
     base_dir = os.path.dirname(os.path.abspath(__file__))
-    candidates = [
-        "/app/debug_captures",
-        os.path.abspath(os.path.join(base_dir, "..", "debug_captures")),
-    ]
+    default_dir = os.path.abspath(os.path.join(base_dir, "..", "debug_captures"))
+    candidates = [VISION_DEBUG_CAPTURE_DIR] if VISION_DEBUG_CAPTURE_DIR else [default_dir]
     valid_dirs = []
     seen = set()
     for d in candidates:
@@ -128,13 +129,15 @@ def get_debug_capture_dirs() -> List[str]:
                 os.makedirs(d, exist_ok=True)
                 if os.path.isdir(d) and os.access(d, os.W_OK):
                     valid_dirs.append(d)
-            except Exception:
-                pass
+            except Exception as ex:
+                logger.warning(f"Debug capture directory '{d}' is not writable: {ex}")
     return valid_dirs
 
 
 def _prune_old_captures(directory: str, prefix: str):
-    """Keeps at most MAX_DEBUG_CAPTURES timestamped files per prefix to prevent unbounded disk growth."""
+    """Keeps at most MAX_DEBUG_CAPTURES timestamped files per prefix (<= 0 disables pruning)."""
+    if MAX_DEBUG_CAPTURES <= 0:
+        return
     try:
         files = sorted(
             [f for f in os.listdir(directory) if f.startswith(prefix) and f.endswith(".jpg")]
@@ -325,7 +328,7 @@ async def segment_food(
     start_time = time.time()
     filename = image.filename or "unknown"
     content_type = image.content_type or "unknown"
-    timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+    timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
 
     logger.info(
         f"📸 Incoming POST /api/v1/vision/segment | File: {filename} ({content_type}) | "
