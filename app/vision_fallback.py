@@ -46,9 +46,10 @@ logger = logging.getLogger("nutrilens-ai")
 VN_TZ = timezone(timedelta(hours=7))
 
 DEFAULT_VISION_MODELS: List[str] = [
-    "gemini-2.5-flash",
-    "gemini-flash-latest",
-    "gemini-2.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3-flash-preview",
 ]
 
 ALLOWED_ALLERGENS = frozenset({"SEAFOOD", "PEANUT", "EGG", "DAIRY", "SOY"})
@@ -190,7 +191,7 @@ class GeminiVisionFallbackEngine:
         self.min_yolo_conf = float(os.getenv("HYBRID_FALLBACK_MIN_CONF", "0.55"))
         self.daily_limit = int(os.getenv("GEMINI_VISION_DAILY_LIMIT", "20"))
         self.cache_ttl = int(os.getenv("GEMINI_VISION_CACHE_TTL_SECONDS", "600"))
-        self.per_model_timeout = float(os.getenv("GEMINI_VISION_TIMEOUT_SECONDS", "10.0"))
+        self.per_model_timeout = float(os.getenv("GEMINI_VISION_TIMEOUT_SECONDS", "15.0"))
         self.redis_url = os.getenv("REDIS_URL", "").strip()
 
         raw_models = os.getenv("GEMINI_VISION_MODELS", "").strip()
@@ -361,7 +362,7 @@ class GeminiVisionFallbackEngine:
             f"{catalog_block}\n\n"
             "QUY TẮC:\n"
             "1. Nếu món ăn trong ảnh trùng với một món trong danh mục chuẩn ở trên, điền đúng mã vào `matchedCatalogCode` và đặt `isExternalDish = false`.\n"
-            "2. Nếu món ăn KHÔNG có trong danh mục chuẩn (VD: Bún riêu cua, Trà sữa, Sushi, Bánh xèo, Mì cay...), đặt `matchedCatalogCode = null`, `isExternalDish = true`, đặt `displayNameVi` tiếng Việt tự nhiên và ước lượng trung thực dinh dưỡng trên 100g + mật độ (g/cm3) + khối lượng khẩu phần hiện thấy (gram).\n"
+            "2. Nếu món ăn KHÔNG có trong danh mục chuẩn (VD: Trà sữa trân châu, Sushi, Mì cay Hàn Quốc, Gà rán, Bánh tráng nướng...), đặt `matchedCatalogCode = null`, `isExternalDish = true`, đặt `displayNameVi` tiếng Việt tự nhiên và ước lượng trung thực dinh dưỡng trên 100g + mật độ (g/cm3) + khối lượng khẩu phần hiện thấy (gram).\n"
             "3. Với mỗi món, trả về tọa độ khung bao `box2d` dạng [ymin, xmin, ymax, xmax] theo thang 0..1000.\n"
             "4. Điền `allergenTags` chỉ dùng các mã trong: [SEAFOOD, PEANUT, EGG, DAIRY, SOY] nếu món có nguy cơ chứa dị nguyên đó.\n"
             "5. Điền `conditionRisks` chỉ dùng các mã trong: [DIABETES, GOUT, HYPERTENSION, DYSLIPIDEMIA, GASTRITIS] nếu món cần lưu ý với bệnh lý đó.\n"
@@ -548,7 +549,11 @@ class GeminiVisionFallbackEngine:
             if not candidates:
                 return None
             parts = ((candidates[0].get("content") or {}).get("parts")) or []
-            text_blob = "".join(str(p.get("text", "")) for p in parts).strip()
+            text_blob = "".join(
+                str(p.get("text", ""))
+                for p in parts
+                if isinstance(p, dict) and not p.get("thought") and p.get("text")
+            ).strip()
             if not text_blob:
                 return None
             # Strip accidental markdown code fences if a model ignores MIME hint
@@ -560,8 +565,29 @@ class GeminiVisionFallbackEngine:
             self._model_cooldown_until[model] = time.time() + 600.0
         else:
             self._model_cooldown_until[model] = time.time() + 60.0
-        logger.warning("Gemini Vision model %s returned HTTP %s", model, resp.status_code)
+        logger.warning(
+            "🤖 [AI-VISION][MODEL-ERR] model=%s | http=%s | body=%s",
+            model,
+            resp.status_code,
+            resp.text[:160].replace("\n", " "),
+        )
         return None
+
+    @staticmethod
+    def _format_items_for_log(items: List[SegmentedFoodItem]) -> str:
+        if not items:
+            return "[]"
+        parts = []
+        for it in items:
+            tag = "EXT" if it.isExternalDish else "DB"
+            label = it.displayName or it.foodCode
+            if it.isExternalDish and it.inlineNutrition:
+                w = it.inlineNutrition.estimatedWeightGrams or 0
+                kcal = round((it.inlineNutrition.kcalPer100g or 0) * w / 100.0)
+                parts.append(f"{label} ({it.foodCode}|{tag}|{it.confidence*100:.0f}%|~{w:.0f}g/{kcal}kcal)")
+            else:
+                parts.append(f"{label} ({it.foodCode}|{tag}|{it.confidence*100:.0f}%)")
+        return "[" + ", ".join(parts) + "]"
 
     async def analyze_image(
         self,
@@ -575,7 +601,9 @@ class GeminiVisionFallbackEngine:
         Returns `(items, status_note)` where `status_note` is one of:
         `CACHE_HIT`, `GEMINI_OK`, `QUOTA_EXCEEDED`, `DISABLED`, `FAILED`.
         """
+        user_label = (username or "anonymous").strip() or "anonymous"
         if not self.is_enabled():
+            logger.warning("🤖 [AI-VISION][DISABLED] user=%s | Gemini Vision disabled or missing API key", user_label)
             return [], "DISABLED"
 
         jpeg_bytes, detected_w, detected_h = self._prepare_jpeg_for_gemini(image_bytes)
@@ -585,14 +613,20 @@ class GeminiVisionFallbackEngine:
         img_hash = hashlib.sha256(jpeg_bytes).hexdigest()[:24]
         cached = self._get_cached(img_hash)
         if cached is not None:
-            logger.info("⚡ Gemini Vision cache hit (%s) -> %d item(s)", img_hash, len(cached))
+            logger.info(
+                "⚡ [AI-VISION][CACHE-HIT] user=%s | hash=%s | items=%d | dishes=%s",
+                user_label,
+                img_hash,
+                len(cached),
+                self._format_items_for_log(cached),
+            )
             return cached, "CACHE_HIT"
 
         allowed, used_today = self._check_and_consume_quota(username)
         if not allowed:
             logger.warning(
-                "🚫 Gemini Vision daily quota exceeded for user=%s (%d/%d)",
-                username or "anonymous",
+                "🚫 [AI-VISION][QUOTA-EXCEEDED] user=%s | quota=%d/%d",
+                user_label,
                 used_today,
                 self.daily_limit,
             )
@@ -600,25 +634,44 @@ class GeminiVisionFallbackEngine:
 
         prompt, schema = self._build_prompt_and_schema()
         now = time.time()
+        tried_models: List[str] = []
         for model in self.models:
             if self._model_cooldown_until.get(model, 0.0) > now:
                 continue
+            tried_models.append(model)
+            t0 = time.time()
             try:
                 raw_json = await self._call_gemini_rest(model, jpeg_bytes, prompt, schema)
                 if raw_json is not None:
+                    elapsed_ms = (time.time() - t0) * 1000.0
                     items = self._parse_gemini_items(raw_json, width, height)
                     self._set_cached(img_hash, items)
                     logger.info(
-                        "✨ Gemini Vision [%s] detected %d item(s) for user=%s (%d/%d daily)",
+                        "✨ [AI-VISION][OK] user=%s | model=%s | elapsed=%.0fms | quota=%d/%d | items=%d | dishes=%s",
+                        user_label,
                         model,
-                        len(items),
-                        username or "anonymous",
+                        elapsed_ms,
                         used_today,
                         self.daily_limit,
+                        len(items),
+                        self._format_items_for_log(items),
                     )
                     return items, "GEMINI_OK"
             except Exception as exc:
                 self._model_cooldown_until[model] = time.time() + 60.0
-                logger.warning("Gemini Vision model %s error: %s: %s", model, type(exc).__name__, exc)
+                logger.warning(
+                    "🤖 [AI-VISION][MODEL-EXC] user=%s | model=%s | error=%s: %s",
+                    user_label,
+                    model,
+                    type(exc).__name__,
+                    exc,
+                )
 
+        logger.warning(
+            "❌ [AI-VISION][FAILED] user=%s | quota=%d/%d | tried_models=%s",
+            user_label,
+            used_today,
+            self.daily_limit,
+            tried_models,
+        )
         return [], "FAILED"

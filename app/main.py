@@ -479,6 +479,17 @@ async def segment_food(
     if should_fallback:
         fallback_triggered = True
         fallback_reason = trigger_reason
+        ai_vision_mode = "DEEP_AI_FORCED" if force_gemini else "AUTO_FALLBACK"
+        user_label = (x_user_username or "anonymous").strip() or "anonymous"
+        logger.info(
+            "🤖 [AI-VISION][START] user=%s | mode=%s | trigger=%s | file=%s (%.1f KB)",
+            user_label,
+            ai_vision_mode,
+            trigger_reason,
+            filename,
+            size_kb,
+        )
+        ai_vision_t0 = time.time()
         img_w = cv_img.shape[1] if cv_img is not None else None
         img_h = cv_img.shape[0] if cv_img is not None else None
         gemini_items, gemini_status = await vision_fallback.analyze_image(
@@ -487,6 +498,7 @@ async def segment_food(
             orig_w=img_w,
             orig_h=img_h,
         )
+        ai_vision_ms = (time.time() - ai_vision_t0) * 1000.0
         if gemini_items:
             qualified_items = gemini_items
             all_detected = gemini_items
@@ -494,6 +506,17 @@ async def segment_food(
             fallback_reason = f"{trigger_reason}:{gemini_status}"
         else:
             fallback_reason = f"{trigger_reason}:{gemini_status}"
+        logger.info(
+            "🤖 [AI-VISION][DONE] user=%s | mode=%s | trigger=%s | status=%s | engine=%s | elapsed=%.0fms | items=%d | dishes=%s",
+            user_label,
+            ai_vision_mode,
+            trigger_reason,
+            gemini_status,
+            recognition_engine,
+            ai_vision_ms,
+            len(gemini_items),
+            vision_fallback._format_items_for_log(gemini_items),
+        )
 
     # 4. GENERATE AND SAVE ANNOTATED VISUAL PREDICTION OVERLAY
     if cv_img is not None and ENABLE_VISION_DEBUG_CAPTURE:
