@@ -52,10 +52,63 @@ DEFAULT_VISION_MODELS: List[str] = [
     "gemini-3-flash-preview",
 ]
 
-ALLOWED_ALLERGENS = frozenset({"SEAFOOD", "PEANUT", "EGG", "DAIRY", "SOY"})
+ALLOWED_ALLERGENS = frozenset({
+    "SEAFOOD",
+    "CRUSTACEAN",
+    "FISH",
+    "MOLLUSK",
+    "PEANUT",
+    "EGG",
+    "DAIRY",
+    "SOY",
+    "GLUTEN",
+    "SESAME",
+    "TREE_NUT",
+})
 ALLOWED_CONDITIONS = frozenset({"DIABETES", "GOUT", "HYPERTENSION", "DYSLIPIDEMIA", "GASTRITIS"})
+ALLOWED_PRESENCE_TYPES = frozenset({"CONTAINS", "HIDDEN_SAUCE", "MAY_CONTAIN"})
 ALLOWED_CATEGORIES = frozenset({"Breakfast", "Lunch", "Dinner", "Snack"})
 ALLOWED_FOOD_TYPES = frozenset({"COMPOSITE_DISH", "ATOMIC_INGREDIENT"})
+
+SEAFOOD_SUBTYPES = frozenset({"CRUSTACEAN", "FISH", "MOLLUSK"})
+
+# Dishes with optional/visible toppings or sauces where visual allergen inspection adds high safety value
+MAY_CONTAIN_VERIFY_MAP: Dict[str, frozenset] = {
+    "GOI_CUON": frozenset({"PEANUT", "SEAFOOD", "CRUSTACEAN"}),
+    "BUN_THIT_NUONG": frozenset({"PEANUT", "SEAFOOD", "FISH"}),
+    "BANH_TRANG_TRON": frozenset({"PEANUT", "EGG", "SEAFOOD", "CRUSTACEAN"}),
+    "BO_LA_LOT": frozenset({"PEANUT"}),
+    "MI_QUANG": frozenset({"PEANUT", "EGG", "SESAME", "SEAFOOD", "CRUSTACEAN"}),
+    "BANH_MI": frozenset({"EGG", "DAIRY", "GLUTEN"}),
+    "COM_TAM": frozenset({"EGG", "SEAFOOD", "FISH"}),
+    "HU_TIEU": frozenset({"EGG", "SEAFOOD", "CRUSTACEAN"}),
+    "THIT_KHO": frozenset({"EGG", "SEAFOOD", "FISH"}),
+    "CHA_GIO": frozenset({"EGG", "SEAFOOD", "CRUSTACEAN"}),
+}
+
+
+def parse_user_allergy_codes(raw_allergies: Optional[str]) -> List[str]:
+    """Parses CSV like 'SEAFOOD:SEVERE,PEANUT:MILD' into normalized expanded allergen codes."""
+    if not raw_allergies or not isinstance(raw_allergies, str):
+        return []
+    codes: List[str] = []
+    seen = set()
+    for token in raw_allergies.split(","):
+        base = token.split(":", 1)[0].strip().upper()
+        if not base or base == "NONE" or base not in ALLOWED_ALLERGENS:
+            continue
+        if base not in seen:
+            seen.add(base)
+            codes.append(base)
+        if base == "SEAFOOD":
+            for sub in ("CRUSTACEAN", "FISH", "MOLLUSK"):
+                if sub not in seen:
+                    seen.add(sub)
+                    codes.append(sub)
+        elif base in SEAFOOD_SUBTYPES and "SEAFOOD" not in seen:
+            seen.add("SEAFOOD")
+            codes.append("SEAFOOD")
+    return codes
 
 _SCRIPT_STYLE_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", flags=re.IGNORECASE | re.DOTALL)
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
@@ -241,6 +294,7 @@ class GeminiVisionFallbackEngine:
         self,
         qualified_items: List[SegmentedFoodItem],
         force_gemini: bool = False,
+        user_allergies: Optional[str] = None,
     ) -> Tuple[bool, Optional[str]]:
         if not self.is_enabled():
             return False, None
@@ -251,6 +305,16 @@ class GeminiVisionFallbackEngine:
         max_conf = max((it.confidence for it in qualified_items), default=0.0)
         if max_conf < self.min_yolo_conf:
             return True, f"LOW_CONFIDENCE_{max_conf:.2f}"
+
+        # Tier 4: Allergen-aware visual verification for dishes with optional/removable toppings
+        allergy_codes = set(parse_user_allergy_codes(user_allergies))
+        if allergy_codes:
+            for item in qualified_items:
+                code_up = (item.foodCode or "").strip().upper()
+                suspect_allergens = MAY_CONTAIN_VERIFY_MAP.get(code_up)
+                if suspect_allergens and (suspect_allergens & allergy_codes) and item.confidence < 0.85:
+                    return True, f"ALLERGEN_VERIFICATION_{code_up}"
+
         return False, None
 
     def _today_vn(self) -> str:
@@ -348,25 +412,36 @@ class GeminiVisionFallbackEngine:
             return image_bytes, 640, 640
 
     @staticmethod
-    def _build_prompt_and_schema() -> Tuple[str, Dict[str, Any]]:
+    def _build_prompt_and_schema(user_allergies: Optional[str] = None) -> Tuple[str, Dict[str, Any]]:
         catalog_lines = [
             f"- {code}: {info.get('displayName', code)}"
             for code, info in CANONICAL_FOODS_DATA.items()
         ]
         catalog_block = "\n".join(catalog_lines)
 
+        user_allergy_codes = parse_user_allergy_codes(user_allergies)
+        allergy_focus_block = ""
+        if user_allergy_codes:
+            allergy_focus_block = (
+                f"\nCẢNH BÁO AN TOÀN ĐẶC BIỆT: Người dùng khai báo dị ứng với [{', '.join(user_allergy_codes)}].\n"
+                "Hãy quan sát kỹ trực quan trên ảnh xem có thấy topping/thành phần liên quan (đậu phộng rắc, tôm, cua, trứng, sốt bơ, mè, mì lúa mì, nước mắm/mắm tôm...) không, "
+                "và ghi nhận rõ ngắn gọn bằng tiếng Việt vào `visualAllergenNotes` cùng trạng thái `allergenPresence` (`CONTAINS` | `HIDDEN_SAUCE` | `MAY_CONTAIN`).\n"
+            )
+
         prompt = (
             "Bạn là chuyên gia thị giác máy tính & dinh dưỡng lâm sàng của hệ thống AR-NutriLens.\n"
             "Hãy phân tích ảnh bữa ăn và liệt kê TỐI ĐA 5 món ăn / thành phần thực phẩm chính nhìn thấy rõ trong ảnh.\n\n"
             "DANH MỤC MÓN CHUẨN TRONG CƠ SỞ DỮ LIỆU (BẮT BUỘC ƯU TIÊN KHỚP NẾU ĐÚNG MÓN):\n"
-            f"{catalog_block}\n\n"
+            f"{catalog_block}\n"
+            f"{allergy_focus_block}\n"
             "QUY TẮC:\n"
             "1. Nếu món ăn trong ảnh trùng với một món trong danh mục chuẩn ở trên, điền đúng mã vào `matchedCatalogCode` và đặt `isExternalDish = false`.\n"
             "2. Nếu món ăn KHÔNG có trong danh mục chuẩn (VD: Trà sữa trân châu, Sushi, Mì cay Hàn Quốc, Gà rán, Bánh tráng nướng...), đặt `matchedCatalogCode = null`, `isExternalDish = true`, đặt `displayNameVi` tiếng Việt tự nhiên và ước lượng trung thực dinh dưỡng trên 100g + mật độ (g/cm3) + khối lượng khẩu phần hiện thấy (gram).\n"
             "3. Với mỗi món, trả về tọa độ khung bao `box2d` dạng [ymin, xmin, ymax, xmax] theo thang 0..1000.\n"
-            "4. Điền `allergenTags` chỉ dùng các mã trong: [SEAFOOD, PEANUT, EGG, DAIRY, SOY] nếu món có nguy cơ chứa dị nguyên đó.\n"
+            "4. Điền `allergenTags` chỉ dùng các mã trong: [SEAFOOD, CRUSTACEAN, FISH, MOLLUSK, PEANUT, EGG, DAIRY, SOY, GLUTEN, SESAME, TREE_NUT] nếu món có chứa hoặc nguy cơ chứa dị nguyên đó.\n"
             "5. Điền `conditionRisks` chỉ dùng các mã trong: [DIABETES, GOUT, HYPERTENSION, DYSLIPIDEMIA, GASTRITIS] nếu món cần lưu ý với bệnh lý đó.\n"
-            "6. Nếu ảnh hoàn toàn không có thức ăn/đồ uống có năng lượng, trả mảng `items` rỗng []."
+            "6. Điền `visualAllergenNotes` (1 câu ngắn tiếng Việt) nếu quan sát thấy rõ dị nguyên hoặc gia vị/topping nghi ngờ trên đĩa.\n"
+            "7. Nếu ảnh hoàn toàn không có thức ăn/đồ uống có năng lượng, trả mảng `items` rỗng []."
         )
 
         response_schema = {
@@ -400,6 +475,10 @@ class GeminiVisionFallbackEngine:
                             "conditionRisks": {
                                 "type": "ARRAY",
                                 "items": {"type": "STRING"},
+                            },
+                            "visualAllergenNotes": {
+                                "type": "STRING",
+                                "nullable": True,
                             },
                         },
                         "required": ["displayNameVi", "isExternalDish", "confidence"],
@@ -447,6 +526,23 @@ class GeminiVisionFallbackEngine:
                 for t in (raw.get("conditionRisks") or [])
                 if str(t).strip().upper() in ALLOWED_CONDITIONS
             ]
+            raw_notes = raw.get("visualAllergenNotes")
+            visual_notes = (
+                sanitize_display_name(raw_notes, "")[:260]
+                if isinstance(raw_notes, str) and raw_notes.strip()
+                else None
+            )
+            raw_presence = raw.get("allergenPresence")
+            presence_map = None
+            if isinstance(raw_presence, dict):
+                cleaned_p = {
+                    str(k).strip().upper(): str(v).strip().upper()
+                    for k, v in raw_presence.items()
+                    if str(k).strip().upper() in ALLOWED_ALLERGENS
+                    and str(v).strip().upper() in ALLOWED_PRESENCE_TYPES
+                }
+                if cleaned_p:
+                    presence_map = cleaned_p
 
             if is_catalog_match:
                 cat_info = CANONICAL_FOODS_DATA[matched_code]
@@ -464,6 +560,8 @@ class GeminiVisionFallbackEngine:
                         inlineNutrition=None,
                         allergenTags=allergens,
                         conditionRisks=conditions,
+                        allergenPresence=presence_map,
+                        visualAllergenNotes=visual_notes,
                     )
                 )
             else:
@@ -493,6 +591,8 @@ class GeminiVisionFallbackEngine:
                         inlineNutrition=inline_nutri,
                         allergenTags=allergens,
                         conditionRisks=conditions,
+                        allergenPresence=presence_map,
+                        visualAllergenNotes=visual_notes,
                     )
                 )
 
@@ -595,6 +695,7 @@ class GeminiVisionFallbackEngine:
         username: Optional[str] = None,
         orig_w: Optional[int] = None,
         orig_h: Optional[int] = None,
+        user_allergies: Optional[str] = None,
     ) -> Tuple[List[SegmentedFoodItem], str]:
         """
         Runs Gemini Vision fallback with cache + quota protection.
@@ -610,7 +711,9 @@ class GeminiVisionFallbackEngine:
         width = orig_w or detected_w
         height = orig_h or detected_h
 
-        img_hash = hashlib.sha256(jpeg_bytes).hexdigest()[:24]
+        allergy_sig = ",".join(sorted(parse_user_allergy_codes(user_allergies)))
+        cache_input = jpeg_bytes + (f"|allergy:{allergy_sig}".encode("utf-8") if allergy_sig else b"")
+        img_hash = hashlib.sha256(cache_input).hexdigest()[:24]
         cached = self._get_cached(img_hash)
         if cached is not None:
             logger.info(
@@ -632,7 +735,7 @@ class GeminiVisionFallbackEngine:
             )
             return [], "QUOTA_EXCEEDED"
 
-        prompt, schema = self._build_prompt_and_schema()
+        prompt, schema = self._build_prompt_and_schema(user_allergies=user_allergies)
         now = time.time()
         tried_models: List[str] = []
         for model in self.models:
